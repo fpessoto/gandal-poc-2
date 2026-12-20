@@ -14,22 +14,50 @@ export function consolidateReviews(stageOutputs: ReviewOutput[]): ReviewOutput {
   );
 
   const verdict = deriveVerdict(findings, stageOutputs.map((output) => output.verdict));
-  const summaries = [
-    ...new Set(
-      stageOutputs
-        .map((output) => output.summary.trim())
-        .filter((summary) => summary.length > 0),
-    ),
-  ];
 
   return {
-    summary:
-      summaries.length > 0
-        ? summaries.join(" ")
-        : "Review completed with no stage summaries.",
+    summary: buildConsolidatedSummary(verdict, findings),
     verdict,
     findings,
   };
+}
+
+export function buildConsolidatedSummary(verdict: Verdict, findings: Finding[]): string {
+  const counts = countBySeverity(findings);
+  const findingPhrase =
+    findings.length === 0
+      ? "no findings"
+      : `${findings.length} finding${findings.length === 1 ? "" : "s"}`;
+
+  switch (verdict) {
+    case "approve":
+      return `Gandalf found ${findingPhrase} and is approving this change.`;
+    case "comment":
+      return `Gandalf found ${findingPhrase} worth reading (${formatSeverityCounts(counts)}).`;
+    case "request_changes":
+      return `Gandalf found ${findingPhrase} that should be addressed before merge (${formatSeverityCounts(counts)}).`;
+  }
+}
+
+export function countBySeverity(findings: Finding[]): Record<Severity, number> {
+  const counts: Record<Severity, number> = {
+    critical: 0,
+    high: 0,
+    medium: 0,
+    low: 0,
+    info: 0,
+  };
+  for (const finding of findings) {
+    counts[finding.severity] += 1;
+  }
+  return counts;
+}
+
+function formatSeverityCounts(counts: Record<Severity, number>): string {
+  return (["critical", "high", "medium", "low", "info"] as Severity[])
+    .filter((severity) => counts[severity] > 0)
+    .map((severity) => `${counts[severity]} ${severity}`)
+    .join(", ");
 }
 
 function dedupeFindings(findings: Finding[]): Finding[] {

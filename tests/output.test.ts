@@ -17,6 +17,8 @@ describe("structured review output parsing", () => {
           impact: "Orders can reserve items that are not actually in stock.",
           suggestion:
             "Use item.quantity >= requested.\n\n```ts\nreturn requested > 0 && item.quantity >= requested;\n```",
+          replacement: "return requested > 0 && item.quantity >= requested;",
+          endLine: 8,
         },
       ],
     };

@@ -5,6 +5,9 @@ export { applyDiffBudget } from "./guardrails/budget.js";
 export { validateMcpAllowlist, INTERNAL_MCP_REGISTRY } from "./guardrails/mcp.js";
 export { parseReviewOutput } from "./llm/schema.js";
 export { renderReviewComment } from "./github/comment.js";
+export { parseUnifiedDiff, resolveCommentAnchor } from "./github/diff.js";
+export { prepareReviewComments } from "./github/prepare-review.js";
+export { renderInlineComment, isSafeReplacement } from "./github/inline-comment.js";
 export { runReview } from "./review/pipeline.js";
 export { parseCliArgs } from "./cli.js";
 export {

@@ -8,10 +8,12 @@ export const findingSchema = z.object({
   category: z.string().min(1),
   file: z.string().min(1),
   line: z.number().int().nonnegative(),
+  endLine: z.number().int().positive().optional(),
   title: z.string().min(1),
   explanation: z.string().min(1),
   impact: z.string().min(1),
   suggestion: z.string().min(1),
+  replacement: z.string().min(1).optional(),
 });
 
 export const reviewOutputSchema = z.object({
@@ -55,10 +57,12 @@ export const REVIEW_JSON_SCHEMA = {
           category: { type: "string" },
           file: { type: "string" },
           line: { type: "integer" },
+          endLine: { type: "integer" },
           title: { type: "string" },
           explanation: { type: "string" },
           impact: { type: "string" },
           suggestion: { type: "string" },
+          replacement: { type: "string" },
         },
       },
     },

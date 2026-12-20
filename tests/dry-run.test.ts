@@ -23,6 +23,9 @@ describe("dry-run end-to-end", () => {
     expect(result.comment).toContain("pr-0-run-local");
     expect(result.comment).toContain("**Why it matters:**");
     expect(result.comment).toContain("**Suggested fix:**");
+    expect(result.comment).toContain("### Findings overview");
+    expect(result.comment).toContain("- security-and-secrets:");
+    expect(result.comment).not.toContain("I am approving");
     expect(result.findingsCount).toBeGreaterThan(0);
     expect(result.comment).not.toContain("AKIAIOSFODNN7EXAMPLE");
     expect(result.comment).not.toContain("synthetic_live_key_9f3a2c1b0d8e7f6a");
