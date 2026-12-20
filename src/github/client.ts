@@ -316,23 +316,9 @@ export class GitHubClient {
 }
 
 export function isRetryableReviewError(error: unknown): boolean {
-  if (!(error instanceof GitHubApiError) || error.status !== 422) {
-    return false;
-  }
-
-  const detail = error.detail.toLowerCase();
-  return (
-    detail.includes("request changes") ||
-    detail.includes("can not approve") ||
-    detail.includes("cannot approve") ||
-    detail.includes("own pull request") ||
-    detail.includes("review cannot be requested") ||
-    detail.includes("line") ||
-    detail.includes("diff") ||
-    detail.includes("position") ||
-    detail.includes("pull_request_review_thread") ||
-    detail.includes("comment")
-  );
+  // GitHub returns 422 for rejected review events and invalid inline positions.
+  // Actions tokens commonly fail with "GitHub Actions is not permitted to approve pull requests."
+  return error instanceof GitHubApiError && error.status === 422;
 }
 
 function withDowngradeNote(body: string): string {

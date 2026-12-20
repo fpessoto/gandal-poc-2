@@ -65,6 +65,53 @@ describe("GitHub Reviews API client", () => {
     });
   });
 
+  it("falls back to COMMENT when GitHub Actions is not permitted to approve", async () => {
+    const fetchImpl = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const pathname = String(url);
+      if ((!init?.method || init.method === "GET") && pathname.includes("/comments")) {
+        return jsonResponse(200, []);
+      }
+      if ((!init?.method || init.method === "GET") && pathname.includes("/reviews")) {
+        return jsonResponse(200, []);
+      }
+      if (pathname.endsWith("/pulls/7/reviews") && init?.method === "POST") {
+        const payload = JSON.parse(String(init.body)) as { event: string };
+        if (payload.event === "APPROVE") {
+          return new Response(
+            JSON.stringify({
+              message: "Unprocessable Entity",
+              errors: ["GitHub Actions is not permitted to approve pull requests."],
+            }),
+            { status: 422 },
+          );
+        }
+        return jsonResponse(200, { id: 102, state: "COMMENTED" });
+      }
+      throw new Error(`Unexpected request: ${init?.method ?? "GET"} ${pathname}`);
+    });
+
+    const client = new GitHubClient("token", fetchImpl as unknown as typeof fetch);
+    const result = await client.submitPullRequestReview({
+      owner: "fpessoto",
+      repo: "gandal-poc-2",
+      pullNumber: 7,
+      commitId: "abc123",
+      event: "APPROVE",
+      body: `${COMMENT_MARKER}\n**Verdict:** Approve\n`,
+      comments: [],
+      fallbackBody: `${COMMENT_MARKER}\n**Verdict:** Approve\n`,
+    });
+
+    expect(result.event).toBe("COMMENT");
+    expect(result.eventDowngraded).toBe(true);
+    const posts = fetchImpl.mock.calls.filter(
+      (call) => String(call[0]).endsWith("/pulls/7/reviews") && call[1]?.method === "POST",
+    );
+    expect(posts).toHaveLength(2);
+    expect(JSON.parse(String(posts[1]?.[1]?.body)).event).toBe("COMMENT");
+    expect(JSON.parse(String(posts[1]?.[1]?.body)).body).toContain("**Verdict:** Approve");
+  });
+
   it("falls back to COMMENT when GitHub rejects REQUEST_CHANGES", async () => {
     const fetchImpl = vi.fn(async (url: string | URL, init?: RequestInit) => {
       const pathname = String(url);
