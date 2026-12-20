@@ -94,6 +94,40 @@ function unwrapOuterFence(raw: string): string {
   return (closing >= 0 ? withoutOpen.slice(0, closing) : withoutOpen).trim();
 }
 
+function normalizeReviewOutput(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record.findings)) {
+    return value;
+  }
+
+  return {
+    ...record,
+    findings: record.findings.map((finding) => normalizeFinding(finding)),
+  };
+}
+
+function normalizeFinding(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+
+  const finding = { ...(value as Record<string, unknown>) };
+  if (typeof finding.replacement === "string" && finding.replacement.trim().length === 0) {
+    delete finding.replacement;
+  }
+  if (finding.replacement === null) {
+    delete finding.replacement;
+  }
+  if (finding.endLine === null || finding.endLine === 0) {
+    delete finding.endLine;
+  }
+  return finding;
+}
+
 function tryParseJsonObject(candidate: string): unknown | undefined {
   const start = candidate.indexOf("{");
   const end = candidate.lastIndexOf("}");
@@ -109,7 +143,7 @@ function tryParseJsonObject(candidate: string): unknown | undefined {
 }
 
 export function parseReviewOutput(raw: string): ReviewOutput {
-  const parsed = extractJsonObject(raw);
+  const parsed = normalizeReviewOutput(extractJsonObject(raw));
   const result = reviewOutputSchema.safeParse(parsed);
   if (!result.success) {
     throw new Error(
