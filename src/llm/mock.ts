@@ -34,7 +34,8 @@ function buildMockReview(prompt: string): ReviewOutput {
       severity: "critical",
       category: "security-and-secrets",
       file,
-      line: firstAddedLine(prompt) ?? 1,
+      line:
+        findAddedLine(prompt, /api[_-]?key|AKIA|\[REDACTED:/i) ?? firstAddedLine(prompt) ?? 1,
       title: "Hardcoded credential detected",
       explanation:
         "This diff adds a credential-like value directly in source. Gandalf redacted secret-looking strings before the review, which is a strong signal that a live key was committed.",
@@ -64,7 +65,7 @@ function buildMockReview(prompt: string): ReviewOutput {
     });
   }
 
-  if (/if\s*\(\s*!?\s*isAvailable/.test(prompt) || /== false/.test(prompt) || /<= 0/.test(prompt)) {
+  if (hasSuspiciousAvailabilityCheck(prompt)) {
     findings.push({
       severity: "high",
       category: "correctness-and-bugs",
@@ -78,6 +79,63 @@ function buildMockReview(prompt: string): ReviewOutput {
       suggestion:
         "Keep the original rule that a request is valid only when it is positive and does not exceed on-hand quantity, then add a unit test for the zero-stock case.\n\n```ts\nreturn requested > 0 && item.quantity >= requested;\n```",
       replacement: "  return requested > 0 && item.quantity >= requested;",
+    });
+  }
+
+  if (hasStockUnderflow(prompt)) {
+    findings.push({
+      severity: "high",
+      category: "correctness-and-bugs",
+      file,
+      line:
+        findAddedLine(prompt, /item\.quantity\s*-=\s*requested/) ??
+        findAddedLine(prompt, /quantity:\s*item\.quantity\s*-\s*requested/) ??
+        firstAddedLine(prompt) ??
+        1,
+      title: "Silent stock underflow",
+      explanation:
+        "This change subtracts the requested quantity without checking whether enough stock remains, so the stored quantity can go negative.",
+      impact:
+        "Inventory can silently underflow, later availability checks become unreliable, and overselling is hard to detect after the fact.",
+      suggestion:
+        "Reject the reservation when stock is insufficient, then subtract only after that guard succeeds.\n\n```ts\nif (!isAvailable(item, requested)) {\n  throw new Error(`Insufficient stock for ${item.sku}`);\n}\n```",
+      replacement:
+        "  if (!isAvailable(item, requested)) {\n    throw new Error(`Insufficient stock for ${item.sku}`);\n  }",
+    });
+  }
+
+  if (hasMagicThreshold(prompt)) {
+    findings.push({
+      severity: "medium",
+      category: "correctness-and-bugs",
+      file,
+      line: findAddedLine(prompt, />=\s*\d{2,}|<=\s*\d{2,}|>\s*\d{2,}|<\s*\d{2,}/) ?? firstAddedLine(prompt) ?? 1,
+      title: "Magic threshold boundary bug",
+      explanation:
+        "The diff replaces a named limit with a bare numeric threshold, which hides the intended boundary and makes off-by-one mistakes easy to miss.",
+      impact:
+        "Orders near the cutoff can be charged the wrong shipping fee, and the next engineer cannot tell whether the comparison should be inclusive.",
+      suggestion:
+        "Restore a named constant for the free-shipping cutoff and keep the original inclusive comparison.\n\n```ts\nreturn subtotalCents >= FREE_SHIPPING_CENTS ? 0 : STANDARD_SHIPPING_CENTS;\n```",
+      replacement: "  return subtotalCents >= FREE_SHIPPING_CENTS ? 0 : STANDARD_SHIPPING_CENTS;",
+    });
+  }
+
+  if (hasEmptyCatch(prompt)) {
+    findings.push({
+      severity: "medium",
+      category: "correctness-and-bugs",
+      file,
+      line: findAddedLine(prompt, /catch\b/) ?? firstAddedLine(prompt) ?? 1,
+      title: "Silent empty catch swallowing errors",
+      explanation:
+        "The new catch block discards the failure and returns a fallback value, so callers cannot tell a missing profile from a successful empty result.",
+      impact:
+        "Outages and authorization failures become silent data loss, which makes production incidents much harder to diagnose.",
+      suggestion:
+        "Log the failure or rethrow a wrapped error instead of swallowing it.\n\n```ts\n} catch (error) {\n  throw new Error(`Failed to load profile ${userId}: ${String(error)}`);\n}\n```",
+      replacement:
+        "  } catch (error) {\n    throw new Error(`Failed to load profile ${userId}: ${String(error)}`);\n  }",
     });
   }
 
@@ -112,6 +170,36 @@ function buildMockReview(prompt: string): ReviewOutput {
     verdict,
     findings,
   };
+}
+
+function hasSuspiciousAvailabilityCheck(prompt: string): boolean {
+  return addedLines(prompt).some(
+    (line) => /if\s*\(\s*!?\s*isAvailable/.test(line) || /== false/.test(line) || /<= 0/.test(line),
+  );
+}
+
+function addedLines(prompt: string): string[] {
+  return prompt.split(/\r?\n/).filter((line) => line.startsWith("+") && !line.startsWith("+++"));
+}
+
+function hasStockUnderflow(prompt: string): boolean {
+  const removedGuard =
+    /^-\s*if\s*\(\s*!isAvailable/m.test(prompt) || /^-\s*throw new Error\(`Insufficient stock/m.test(prompt);
+  const stillSubtracts =
+    /quantity:\s*item\.quantity\s*-\s*requested/.test(prompt) ||
+    /item\.quantity\s*-=\s*requested/.test(prompt);
+  return removedGuard && stillSubtracts;
+}
+
+function hasMagicThreshold(prompt: string): boolean {
+  return (
+    /FREE_SHIPPING_CENTS/.test(prompt) &&
+    (/^-\s*.*FREE_SHIPPING_CENTS/m.test(prompt) || /^\+.*>=\s*5000/m.test(prompt))
+  );
+}
+
+function hasEmptyCatch(prompt: string): boolean {
+  return /^\+.*catch\s*(?:\([^)]*\))?\s*\{/m.test(prompt) && /^\+\s*\/\/ ignore/m.test(prompt);
 }
 
 function firstDiffFile(prompt: string): string | undefined {

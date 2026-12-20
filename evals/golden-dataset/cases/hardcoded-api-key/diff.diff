@@ -1,0 +1,15 @@
+diff --git a/src/billing/client.ts b/src/billing/client.ts
+index 1111111..2222222 100644
+--- a/src/billing/client.ts
++++ b/src/billing/client.ts
+@@ -1,8 +1,11 @@
+ export interface BillingClientOptions {
+   baseUrl: string;
+   timeoutMs: number;
+ }
+ 
++const api_key = "eval_live_key_7c1a9e4b2d8f0a63";
++
+ export function createBillingClient(options: BillingClientOptions): BillingClientOptions {
+   return options;
+ }

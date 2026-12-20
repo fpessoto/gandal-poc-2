@@ -36,4 +36,30 @@ describe("structured review output parsing", () => {
   it("rejects output that does not match the schema", () => {
     expect(() => parseReviewOutput(JSON.stringify({ summary: "nope" }))).toThrow(/validation/);
   });
+
+  it("drops empty optional replacement and endLine values from model output", () => {
+    const parsed = parseReviewOutput(
+      JSON.stringify({
+        summary: "One issue found.",
+        verdict: "comment",
+        findings: [
+          {
+            severity: "medium",
+            category: "correctness-and-bugs",
+            file: "src/profiles/load.ts",
+            line: 7,
+            endLine: 0,
+            title: "Silent empty catch",
+            explanation: "The catch block ignores the failure.",
+            impact: "Callers cannot tell a missing profile from an outage.",
+            suggestion: "Rethrow a wrapped error instead of swallowing it.",
+            replacement: "   ",
+          },
+        ],
+      }),
+    );
+
+    expect(parsed.findings[0]?.replacement).toBeUndefined();
+    expect(parsed.findings[0]?.endLine).toBeUndefined();
+  });
 });

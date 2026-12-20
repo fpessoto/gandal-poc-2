@@ -112,9 +112,49 @@ npm run gandalf -- --dry-run --diff examples/synthetic-app/diffs/style.diff
 
 GitHub Actions is only the trigger/sandbox adapter. The `.agents/` contract stays the same in the enterprise setup.
 
+## Golden Dataset evaluation
+
+Gandalf ships a versioned offline Golden Dataset in [`evals/golden-dataset/`](evals/golden-dataset/). Each case is a compact synthetic unified diff plus YAML ground truth: expected finding matchers (category, severity, line range, keywords), expected verdict, and whether the change should produce zero findings.
+
+The harness runs Gandalf's real review pipeline against those diffs and reports:
+
+- `recall`, `precision`, and `f1` from finding matches
+- `verdict_accuracy` for exact verdict agreement
+- `suggestion_safety` from the diff-aware suggestion validator
+- `latency_ms` plus token and cost totals
+- run tags: `config_hash`, `skill_version`, `model`, and `git_sha`
+
+Clean cases measure false positives: emitting no findings scores precision `1.0`, and bogus findings on a clean diff lower precision.
+
+### Local runs
+
+Fast deterministic mode, no external LLM calls:
+
+```bash
+npm run eval -- --dry-run
+npm run eval -- --dry-run --json
+```
+
+`--mock` is an alias for `--dry-run`.
+
+Live mode calls the configured adapter (Gemini `gemini-3.5-flash-lite` by default). When `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set, Gandalf posts traces and numeric Scores through `POST /api/public/scores`, honoring `LANGFUSE_BASE_URL` (default `https://cloud.langfuse.com`). Missing Langfuse keys never crash the run.
+
+```bash
+export GEMINI_API_KEY=...
+export LANGFUSE_PUBLIC_KEY=...
+export LANGFUSE_SECRET_KEY=...
+export LANGFUSE_BASE_URL=https://cloud.langfuse.com
+npm run eval
+```
+
+### CI
+
+`.github/workflows/gandalf-eval.yml` runs on `workflow_dispatch` and on pull requests that change `.agents/**` or `evals/**`. The job writes the Markdown score table to `$GITHUB_STEP_SUMMARY`. If `GEMINI_API_KEY` is missing, including on fork pull requests, the workflow falls back to `--dry-run`.
+
 ## Scripts
 
 - `npm run typecheck` — TypeScript strict
 - `npm test` — Vitest
 - `npm run build` — compile `dist/`
 - `npm run gandalf -- --dry-run --diff <file>` — local review
+- `npm run eval -- --dry-run` — Golden Dataset evaluation

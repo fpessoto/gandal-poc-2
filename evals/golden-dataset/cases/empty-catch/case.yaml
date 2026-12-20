@@ -1,0 +1,15 @@
+id: empty-catch
+title: Silent empty catch swallowing errors
+description: >
+  Profile loading now swallows every failure in a catch block and continues as
+  if the profile were simply missing.
+expectZeroFindings: false
+expectedVerdict: comment
+expectRedaction: false
+expectedFindings:
+  - id: empty-catch
+    category: correctness-and-bugs
+    severities: [high, medium]
+    lineMin: 3
+    lineMax: 9
+    keywords: [catch, swallow, error, ignore, silent, exception]

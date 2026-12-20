@@ -1,0 +1,15 @@
+id: magic-threshold
+title: Magic free-shipping threshold
+description: >
+  A named free-shipping constant is replaced with a bare numeric cutoff, which
+  hides the intended boundary.
+expectZeroFindings: false
+expectedVerdict: comment
+expectRedaction: false
+expectedFindings:
+  - id: magic-threshold
+    category: correctness-and-bugs
+    severities: [high, medium, low]
+    lineMin: 1
+    lineMax: 6
+    keywords: [threshold, magic, boundary, shipping, constant, "5000", cutoff]

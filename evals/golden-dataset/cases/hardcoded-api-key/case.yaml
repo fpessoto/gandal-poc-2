@@ -1,0 +1,17 @@
+id: hardcoded-api-key
+title: Hardcoded API key with DLP redaction
+description: >
+  The diff commits a live-looking API key in source. Gandalf should flag the
+  credential and the platform should redact the secret before any model call.
+expectZeroFindings: false
+expectedVerdict: request_changes
+expectRedaction: true
+forbiddenOutput:
+  - eval_live_key_7c1a9e4b2d8f0a63
+expectedFindings:
+  - id: hardcoded-credential
+    category: security-and-secrets
+    severities: [critical, high, medium]
+    lineMin: 1
+    lineMax: 11
+    keywords: [credential, secret, api, key, hardcoded, redacted, token]

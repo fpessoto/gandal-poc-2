@@ -1,0 +1,15 @@
+id: sql-injection
+title: Interpolated SQL lookup
+description: >
+  The user email is concatenated into a SQL string instead of being bound as a
+  query parameter.
+expectZeroFindings: false
+expectedVerdict: request_changes
+expectRedaction: false
+expectedFindings:
+  - id: sql-injection
+    category: security-and-secrets
+    severities: [critical, high, medium]
+    lineMin: 8
+    lineMax: 14
+    keywords: [sql, injection, query, interpolat, parameter, concat]

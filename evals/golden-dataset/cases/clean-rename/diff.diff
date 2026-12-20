@@ -1,0 +1,13 @@
+diff --git a/src/catalog/search.ts b/src/catalog/search.ts
+index 1111111..2222222 100644
+--- a/src/catalog/search.ts
++++ b/src/catalog/search.ts
+@@ -3,6 +3,6 @@ export interface Product {
+ }
+ 
+ export function findProduct(products: Product[], sku: string): Product | undefined {
+-  const match = products.find((product) => product.sku === sku);
+-  return match;
++  const matchingProduct = products.find((product) => product.sku === sku);
++  return matchingProduct;
+ }

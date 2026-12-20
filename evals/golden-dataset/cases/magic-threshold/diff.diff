@@ -1,0 +1,12 @@
+diff --git a/src/checkout/shipping.ts b/src/checkout/shipping.ts
+index 1111111..2222222 100644
+--- a/src/checkout/shipping.ts
++++ b/src/checkout/shipping.ts
+@@ -1,6 +1,6 @@
+ const STANDARD_SHIPPING_CENTS = 799;
+ const FREE_SHIPPING_CENTS = 5000;
+ 
+ export function shippingFee(subtotalCents: number): number {
+-  return subtotalCents >= FREE_SHIPPING_CENTS ? 0 : STANDARD_SHIPPING_CENTS;
++  return subtotalCents >= 5000 ? 0 : STANDARD_SHIPPING_CENTS;
+ }
