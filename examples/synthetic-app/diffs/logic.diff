@@ -1,0 +1,11 @@
+diff --git a/examples/synthetic-app/src/inventory.ts b/examples/synthetic-app/src/inventory.ts
+index 1111111..2222222 100644
+--- a/examples/synthetic-app/src/inventory.ts
++++ b/examples/synthetic-app/src/inventory.ts
+@@ -5,7 +5,7 @@ export interface InventoryItem {
+ }
+ 
+ export function isAvailable(item: InventoryItem, requested: number): boolean {
+-  return requested > 0 && item.quantity >= requested;
++  return requested > 0 && item.quantity <= 0;
+ }

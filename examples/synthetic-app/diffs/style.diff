@@ -1,0 +1,13 @@
+diff --git a/examples/synthetic-app/src/inventory.ts b/examples/synthetic-app/src/inventory.ts
+index 1111111..2222222 100644
+--- a/examples/synthetic-app/src/inventory.ts
++++ b/examples/synthetic-app/src/inventory.ts
+@@ -20,5 +20,8 @@ export function reserve(item: InventoryItem, requested: number): InventoryItem {
+ }
+ 
+ export function findBySku(items: InventoryItem[], sku: string): InventoryItem | undefined {
+-  return items.find((item) => item.sku === sku);
++  const tmp = items.find((item) => item.sku === sku);
++  const data1 = tmp;
++  return data1;
+ }
