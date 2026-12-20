@@ -1,3 +1,3 @@
 {
-  "install": "npm install && mkdir -p \"$HOME/.local/share/langfuse-cursor-observability-plugin\" && curl -fsSL \"https://codeload.github.com/langfuse/cursor-observability-plugin/tar.gz/f82af7f9e176c120382d3c9d7b1b9153b159bcf7\" | tar -xz -C \"$HOME/.local/share/langfuse-cursor-observability-plugin\" --strip-components=1"
+  "install": "npm install && mkdir -p \"$HOME/.local/share/langfuse-cursor-observability-plugin\" && curl -fsSL \"https://codeload.github.com/langfuse/cursor-observability-plugin/tar.gz/f82af7f9e176c120382d3c9d7b1b9153b159bcf7\" -o /tmp/langfuse-cursor-observability-plugin.tar.gz && echo \"c7685ab77cdb615d46c46e16b6e7f2e7dd2a6d8a9f421eb6040de5802993bd5e  /tmp/langfuse-cursor-observability-plugin.tar.gz\" | sha256sum -c - && tar -xzf /tmp/langfuse-cursor-observability-plugin.tar.gz -C \"$HOME/.local/share/langfuse-cursor-observability-plugin\" --strip-components=1 && rm -f /tmp/langfuse-cursor-observability-plugin.tar.gz"
 }
