@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { fetchLowScoringSignals } from "./fetch.js";
+import { DEFAULT_AUTO_IMPROVE_MAX_TRACES, fetchLowScoringSignals } from "./fetch.js";
 import { openAutoImproveDraftPr } from "./github-pr.js";
 import {
   proposeSkillImprovements,
@@ -14,6 +14,7 @@ export interface AutoImproveCliArgs {
   openPr: boolean;
   runLiveEval: boolean;
   minFeedbackCount: number;
+  maxTraces: number;
   repoRoot?: string;
   help: boolean;
 }
@@ -24,6 +25,7 @@ export function parseAutoImproveCliArgs(argv: string[]): AutoImproveCliArgs {
     openPr: false,
     runLiveEval: false,
     minFeedbackCount: 1,
+    maxTraces: DEFAULT_AUTO_IMPROVE_MAX_TRACES,
     help: false,
   };
 
@@ -49,6 +51,15 @@ export function parseAutoImproveCliArgs(argv: string[]): AutoImproveCliArgs {
         throw new Error("--min-feedback-count must be a non-negative integer.");
       }
       args.minFeedbackCount = parsed;
+      i += 1;
+      continue;
+    }
+    if (token === "--max-traces") {
+      const parsed = Number(argv[i + 1]);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        throw new Error("--max-traces must be a positive integer.");
+      }
+      args.maxTraces = parsed;
       i += 1;
       continue;
     }
@@ -89,7 +100,10 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   const repoRoot = path.resolve(args.repoRoot ?? process.cwd());
 
   try {
-    const signals = await fetchLowScoringSignals({ dryRun: args.dryRun });
+    const signals = await fetchLowScoringSignals({
+      dryRun: args.dryRun,
+      maxTraces: args.maxTraces,
+    });
     if (signals.length < args.minFeedbackCount) {
       process.stdout.write(
         renderProposalReport({
@@ -159,10 +173,11 @@ function printHelp(): void {
   process.stdout.write(`Gandalf 2.0 human-in-the-loop auto-improve
 
 Usage:
-  npm run auto-improve -- [--dry-run] [--open-pr] [--run-live-eval] [--min-feedback-count <n>]
+  npm run auto-improve -- [--dry-run] [--open-pr] [--run-live-eval] [--min-feedback-count <n>] [--max-traces <n>]
 
 Default mode is --dry-run: read fixture or Langfuse signals, print a proposal, write nothing, and open no pull request.
 --open-pr creates branch gandalf/auto-improve-<timestamp>, commits only .agents/skills/*.md, and opens a draft pull request.
+--max-traces caps unique Langfuse observation lookups per run (default 10), preferring recent pr_comment_feedback.
 This command never pushes to main and never merges.
 Scores are read with GET /api/public/v3/scores. Trace observations are read with GET /api/public/v2/observations.
 `);
