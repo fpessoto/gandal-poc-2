@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "sessionEnd": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 60 }],
+    "beforeSubmitPrompt": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 60 }],
+    "preToolUse": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "postToolUse": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "postToolUseFailure": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "subagentStart": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "subagentStop": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "beforeShellExecution": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "afterShellExecution": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "beforeMCPExecution": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "afterMCPExecution": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "beforeReadFile": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "afterFileEdit": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "afterAgentResponse": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "afterAgentThought": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "preCompact": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 10 }],
+    "stop": [{ "command": "bash -c 'exec node \"$HOME/.local/share/langfuse-cursor-observability-plugin/dist/index.mjs\"'", "timeout": 60 }]
+  }
+}

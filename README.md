@@ -59,6 +59,26 @@ Guardrails applied **outside the prompt**:
 
 Each review creates **1 session = 1 trace** in Langfuse, tagged with `session_id`, `model`, `provider`, `config_hash`, `skill_version`, `repo`, and `pr_number`. The pull request comment links to the Langfuse session, the root trace, and the GitHub Actions run when those URLs can be resolved.
 
+## Observability
+
+Gandalf itself is provider-agnostic: LLM adapters and Langfuse SDK/OTel tracing live in the review core. The same `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, and `LANGFUSE_BASE_URL` values, plus the Langfuse/OTLP backend, are shared across coding agents. Claude Code can export native OTLP; Cursor and Grok Build use the thin `.cursor/` adapters below.
+
+Hosted Cloud Agents do not read `~/.cursor`, so this repository versions only [`.cursor/environment.json`](.cursor/environment.json) and [`.cursor/hooks.json`](.cursor/hooks.json). Environment setup downloads the official bundled [Langfuse Cursor plugin](https://github.com/langfuse/cursor-observability-plugin) outside the repo and checks its SHA-256 before extract, because `@langfuse/cursor-observability-plugin` is not on the public npm registry. Project `package.json` stays unchanged.
+
+Cloud Agent notes:
+
+- Hooks start only after the writable workspace is up.
+- `sessionStart`, `sessionEnd`, and MCP hooks do not fire on hosted Cloud Agents. They stay registered for the IDE, CLI, and self-hosted workers.
+- The other lifecycle hooks still capture models, token and context usage, skills, tool calls, and subagents.
+
+Enable Cloud Agent tracing with dashboard secrets. Never commit keys or `.cursor/langfuse.json`.
+
+- `LANGFUSE_PUBLIC_KEY`
+- `LANGFUSE_SECRET_KEY`
+- `LANGFUSE_BASE_URL=https://cloud.langfuse.com` (EU region)
+
+Search Langfuse for traces named `Cursor Turn`. Follow the [Langfuse Cursor integration guide](https://langfuse.com/integrations/developer-tools/cursor).
+
 ## Test with a synthetic PR
 
 The `examples/synthetic-app/` directory is fully synthetic.
