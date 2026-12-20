@@ -1,11 +1,20 @@
 import type { Finding, Severity } from "../llm/schema.js";
 import type { CommentAnchor } from "./diff.js";
+import {
+  evaluateSuggestionSafety,
+  isSafeReplacement,
+  type SuggestionSafetyOptions,
+} from "./suggestion-safety.js";
 
 export const FINDING_MARKER = "<!-- gandalf-finding:v1 -->";
 
-const MAX_SUGGESTION_EXTRA_LINES = 5;
+export { isSafeReplacement };
 
-export function renderInlineComment(finding: Finding, anchor?: CommentAnchor): string {
+export function renderInlineComment(
+  finding: Finding,
+  anchor?: CommentAnchor,
+  options: SuggestionSafetyOptions = {},
+): string {
   const lines = [
     FINDING_MARKER,
     `**${severityBadge(finding.severity)}** · \`${finding.category}\``,
@@ -19,7 +28,7 @@ export function renderInlineComment(finding: Finding, anchor?: CommentAnchor): s
     `**Suggested fix:** ${stripTrailingFence(finding.suggestion)}`,
   ];
 
-  const suggestion = renderSuggestionOrSnippet(finding, anchor);
+  const suggestion = renderSuggestionOrSnippet(finding, anchor, options);
   if (suggestion) {
     lines.push("", suggestion);
   }
@@ -30,9 +39,13 @@ export function renderInlineComment(finding: Finding, anchor?: CommentAnchor): s
 export function renderSuggestionOrSnippet(
   finding: Finding,
   anchor?: CommentAnchor,
+  options: SuggestionSafetyOptions = {},
 ): string | undefined {
-  if (finding.replacement && isSafeReplacement(finding.replacement, anchor)) {
-    return ["```suggestion", finding.replacement.replace(/\n$/, ""), "```"].join("\n");
+  if (finding.replacement) {
+    const safety = evaluateSuggestionSafety(finding.replacement, anchor, options);
+    if (safety.safe) {
+      return ["```suggestion", finding.replacement.replace(/\n$/, ""), "```"].join("\n");
+    }
   }
 
   const snippet = extractFencedSnippet(finding.suggestion) ?? finding.replacement;
@@ -44,41 +57,8 @@ export function renderSuggestionOrSnippet(
   return ["```" + language, snippet.replace(/\n$/, ""), "```"].join("\n");
 }
 
-export function isSafeReplacement(replacement: string, anchor?: CommentAnchor): boolean {
-  if (!anchor) {
-    return false;
-  }
-
-  const trimmed = replacement.replace(/\n$/, "");
-  if (!trimmed.trim()) {
-    return false;
-  }
-  if (trimmed.includes("```") || trimmed.includes("[REDACTED")) {
-    return false;
-  }
-  if (/^(please|move|use|rename|extract|remove|avoid)\b/i.test(trimmed.trim()) && !looksLikeCode(trimmed)) {
-    return false;
-  }
-  if (!looksLikeCode(trimmed)) {
-    return false;
-  }
-
-  const replacementLines = trimmed.split("\n");
-  const originalCount = Math.max(anchor.originalLines.length, 1);
-  if (replacementLines.length > originalCount + MAX_SUGGESTION_EXTRA_LINES) {
-    return false;
-  }
-
-  const original = anchor.originalLines.join("\n");
-  return trimmed !== original;
-}
-
 export function isGandalfFindingComment(body: string): boolean {
   return body.includes(FINDING_MARKER);
-}
-
-function looksLikeCode(value: string): boolean {
-  return /[{}();=]|=>|\b(const|let|var|function|return|if|await|import|export|class)\b/.test(value);
 }
 
 function extractFencedSnippet(suggestion: string): string | undefined {

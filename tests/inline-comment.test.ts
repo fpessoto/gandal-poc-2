@@ -53,4 +53,31 @@ describe("inline comment formatting", () => {
     expect(isSafeReplacement("const apiKey = '[REDACTED:secret]';", anchor)).toBe(false);
     expect(isSafeReplacement(finding.replacement ?? "", anchor)).toBe(true);
   });
+
+  it("degrades a suggestion when the anchored range starts on a previous block closer", () => {
+    const mismatched: CommentAnchor = {
+      path: "src/inventory.ts",
+      startLine: 11,
+      startSide: "RIGHT",
+      line: 13,
+      side: "RIGHT",
+      originalLines: [
+        "}",
+        "",
+        "export function adjustStock(item: InventoryItem, delta: number): InventoryItem {",
+      ],
+    };
+
+    const markdown = renderInlineComment(
+      {
+        ...finding,
+        replacement:
+          "export function adjustStock(item: InventoryItem, delta: number): InventoryItem {\n  return item;\n}",
+      },
+      mismatched,
+    );
+
+    expect(markdown).not.toContain("```suggestion");
+    expect(markdown).toContain("```ts");
+  });
 });
