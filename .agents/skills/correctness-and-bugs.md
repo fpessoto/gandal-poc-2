@@ -17,6 +17,7 @@ Focus on:
 - Logic that contradicts the surrounding function name or comments
 
 Rules:
+- Use the Layer 1 intent brief, when it is provided, to catch business-intent mismatches and to avoid false positives on intentional behavior
 - Report only bugs introduced by this diff
 - Check the failing path, not only the happy path: empty input, zero, negative values, exact thresholds, and one-past-the-end cases
 - In the summary, briefly say what this pull request changes and what you checked for correctness

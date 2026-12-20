@@ -24,7 +24,10 @@ describe("dry-run end-to-end", () => {
     expect(result.comment).toContain("**Why it matters:**");
     expect(result.comment).toContain("**Suggested fix:**");
     expect(result.comment).toContain("### Findings overview");
+    expect(result.comment).toContain("- context-and-intent:");
     expect(result.comment).toContain("- security-and-secrets:");
+    expect(result.comment).toContain("- critic-and-verifier:");
+    expect(result.comment).toMatch(/Specialist findings: \d+ -> Verified final findings: \d+/);
     expect(result.comment).not.toContain("I am approving");
     expect(result.findingsCount).toBeGreaterThan(0);
     expect(result.comment).not.toContain("AKIAIOSFODNN7EXAMPLE");

@@ -44,8 +44,10 @@ jobs:
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
+        shell: bash
         run: |
           set -euo pipefail
+          set -o pipefail
           if [ -z "${GEMINI_API_KEY}" ]; then
             echo "GEMINI_API_KEY is not available; running deterministic dry-run eval."
             npm run eval --silent -- --dry-run | tee eval-report.md

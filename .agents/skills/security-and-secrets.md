@@ -12,6 +12,8 @@ Focus on:
 - Sensitive data written to logs
 
 Rules:
+- Use the Layer 1 intent brief, when it is provided, to distinguish intentional security-sensitive changes from accidental exposure
+- Do not flag a change as a defect when the ticket or pull request explicitly requires that behavior and the implementation is otherwise safe
 - Report only issues introduced or exposed by this diff
 - Prefer high-confidence findings over speculation
 - If a secret was already redacted as `[REDACTED:...]`, still flag the hardcoded credential

@@ -39,6 +39,28 @@ describe("golden dataset schema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("accepts optional prContext and ticketContext on a golden case", () => {
+    const result = goldenCaseSchema.safeParse({
+      id: "stock-underflow",
+      title: "Silent stock underflow",
+      description: "Reservation subtracts without a guard.",
+      expectZeroFindings: false,
+      expectedVerdict: "request_changes",
+      expectedFindings: [{ id: "stock-underflow", keywords: ["stock"] }],
+      prContext: {
+        title: "Prevent reservation underflow",
+        body: "Fixes #12",
+      },
+      ticketContext: "Issue #12: quantity must remain non-negative.",
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.prContext?.body).toContain("Fixes #12");
+      expect(result.data.ticketContext).toContain("non-negative");
+    }
+  });
+
   it("rejects a manifest with too few cases", () => {
     const result = goldenManifestSchema.safeParse({
       version: "1.0.0",

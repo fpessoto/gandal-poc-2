@@ -12,6 +12,7 @@ Focus on:
 - Inconsistent error handling
 
 Rules:
+- Use the Layer 1 intent brief, when it is provided, so intentional refactors are not flagged as accidental complexity
 - Keep this stage quieter than security and correctness
 - Flag only issues that are worth changing in this PR
 - In the summary, briefly say what this pull request changes and what you checked for maintainability

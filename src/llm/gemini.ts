@@ -54,7 +54,7 @@ export class GeminiAdapter implements LlmAdapter {
         ],
         generationConfig: {
           responseMimeType: "application/json",
-          responseJsonSchema: REVIEW_JSON_SCHEMA,
+          responseJsonSchema: request.jsonSchema ?? REVIEW_JSON_SCHEMA,
         },
       }),
       signal: request.signal,

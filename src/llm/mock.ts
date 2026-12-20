@@ -6,7 +6,7 @@ export class MockLlmAdapter implements LlmAdapter {
 
   async complete(request: LlmRequest): Promise<LlmResponse> {
     const started = Date.now();
-    const output = buildMockReview(request.user);
+    const output = buildMockCompletion(request);
     const text = JSON.stringify(output);
     const inputTokens = Math.ceil((request.system.length + request.user.length) / 4);
     const outputTokens = Math.ceil(text.length / 4);
@@ -22,6 +22,80 @@ export class MockLlmAdapter implements LlmAdapter {
         totalTokens: inputTokens + outputTokens,
       },
     };
+  }
+}
+
+function buildMockCompletion(request: LlmRequest): unknown {
+  if (request.system.includes("Stage role: context")) {
+    return buildMockIntent(request.user);
+  }
+  if (request.system.includes("Stage role: critic")) {
+    return buildMockCriticReview(request.user);
+  }
+  return buildMockReview(request.user);
+}
+
+function buildMockIntent(prompt: string): {
+  summary: string;
+  intent: string;
+  acceptanceCriteria: string[];
+  invariants: string[];
+  diffMatchesIntent: boolean;
+  mismatchNotes: string;
+} {
+  const title = prompt.match(/^Title: (.+)$/m)?.[1]?.trim() || "Review the supplied diff";
+  const ticket = prompt.includes("Ticket context:")
+    ? "Linked ticket context was provided."
+    : "No linked ticket was available.";
+  return {
+    summary: `This change is titled "${title}". ${ticket}`,
+    intent: title,
+    acceptanceCriteria: [title],
+    invariants: [],
+    diffMatchesIntent: true,
+    mismatchNotes: ticket.startsWith("No linked") ? ticket : "",
+  };
+}
+
+function buildMockCriticReview(prompt: string): ReviewOutput {
+  const candidates = parseCandidateFindings(prompt);
+  if (candidates) {
+    const unique = new Map<string, ReviewOutput["findings"][number]>();
+    for (const finding of candidates) {
+      const key = `${finding.file}:${finding.line}:${finding.title}`.toLowerCase();
+      if (!unique.has(key)) {
+        unique.set(key, finding);
+      }
+    }
+    const findings = [...unique.values()];
+    const verdict =
+      findings.some((finding) => finding.severity === "critical" || finding.severity === "high")
+        ? "request_changes"
+        : findings.length > 0
+          ? "comment"
+          : "approve";
+    return {
+      summary:
+        findings.length === 0
+          ? "The critic verified the specialist findings and kept none of them."
+          : `The critic verified ${findings.length} specialist finding(s) against the diff and intent brief.`,
+      verdict,
+      findings,
+    };
+  }
+  return buildMockReview(prompt);
+}
+
+function parseCandidateFindings(prompt: string): ReviewOutput["findings"] | undefined {
+  const match = prompt.match(/Candidate findings \(JSON\):\n```json\n([\s\S]*?)\n```/);
+  if (!match?.[1]) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(match[1]) as unknown;
+    return Array.isArray(parsed) ? (parsed as ReviewOutput["findings"]) : undefined;
+  } catch {
+    return undefined;
   }
 }
 

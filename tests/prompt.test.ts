@@ -6,6 +6,7 @@ describe("review prompt builder", () => {
     const prompt = buildSystemPrompt({
       id: "security-and-secrets",
       path: "skills/security-and-secrets.md",
+      role: "specialist",
       content: "Review the pull request diff for security issues.",
     });
 

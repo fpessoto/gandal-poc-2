@@ -17,9 +17,18 @@ describe("gandalf.yaml validation and hashes", () => {
     expect(first.config.model).toBe("gemini-3.5-flash-lite");
     expect(first.config.guardrails.redactSecrets).toBe(true);
     expect(first.config.stages.map((stage) => stage.id)).toEqual([
+      "context-and-intent",
       "security-and-secrets",
       "correctness-and-bugs",
       "maintainability",
+      "critic-and-verifier",
+    ]);
+    expect(first.config.stages.map((stage) => stage.role)).toEqual([
+      "context",
+      "specialist",
+      "specialist",
+      "specialist",
+      "critic",
     ]);
     expect(first.configHash).toMatch(/^[a-f0-9]{64}$/);
     expect(first.skillVersion).toMatch(/^[a-f0-9]{64}$/);

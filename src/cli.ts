@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { GandalfError } from "./errors.js";
@@ -8,6 +9,9 @@ export interface CliArgs {
   dryRun: boolean;
   diffPath?: string;
   repoRoot?: string;
+  prTitle?: string;
+  prBody?: string;
+  ticketContextPath?: string;
   help: boolean;
 }
 
@@ -30,6 +34,21 @@ export function parseCliArgs(argv: string[]): CliArgs {
       i += 1;
       continue;
     }
+    if (token === "--pr-title") {
+      args.prTitle = argv[i + 1];
+      i += 1;
+      continue;
+    }
+    if (token === "--pr-body") {
+      args.prBody = argv[i + 1];
+      i += 1;
+      continue;
+    }
+    if (token === "--ticket-context") {
+      args.ticketContextPath = argv[i + 1];
+      i += 1;
+      continue;
+    }
     if (token === "--help" || token === "-h") {
       args.help = true;
     }
@@ -46,10 +65,19 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
 
   try {
+    const ticketContext = args.ticketContextPath
+      ? await readFile(path.resolve(args.ticketContextPath), "utf8")
+      : undefined;
     const result = await runReview({
       dryRun: args.dryRun,
       diffPath: args.diffPath ? path.resolve(args.diffPath) : undefined,
       repoRoot: args.repoRoot,
+      title: args.prTitle,
+      prContext: {
+        title: args.prTitle,
+        body: args.prBody,
+      },
+      ticketContext,
     });
     process.stdout.write(result.comment);
     return 0;
@@ -65,10 +93,11 @@ function printHelp(): void {
   process.stdout.write(`Gandalf 2.0 PR reviewer
 
 Usage:
-  gandalf [--dry-run --diff <path>] [--repo-root <path>]
+  gandalf [--dry-run --diff <path>] [--repo-root <path>] [--pr-title <text>] [--pr-body <text>] [--ticket-context <path>]
 
 Live mode reads the current pull request from GitHub Actions env vars.
 Dry-run mode reviews a local diff with no network calls.
+Optional --pr-title, --pr-body, and --ticket-context supply Layer 1 intent context.
 `);
 }
 

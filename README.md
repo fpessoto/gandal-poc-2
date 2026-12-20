@@ -15,7 +15,7 @@ Personal PoC cost: **~$0** (GitHub Actions Free Tier + Google AI Studio Gemini F
    - `LANGFUSE_SECRET_KEY`
    - `LANGFUSE_BASE_URL` = `https://cloud.langfuse.com`
    - Optional: `LANGFUSE_PROJECT_ID` (otherwise Gandalf looks it up at runtime)
-4. The workflow uses `GITHUB_TOKEN` with least privilege: `contents: read`, `pull-requests: write`.
+4. The workflow uses `GITHUB_TOKEN` with least privilege: `contents: read`, `issues: read`, `pull-requests: write`.
 
 Local, no network:
 
@@ -43,7 +43,15 @@ LLM_MODEL=bedrock-converse-model
 ## `.agents/` configuration
 
 - `.agents/gandalf.yaml` — manifest (`version`, `agent`, `provider`, `model`, `limits`, `guardrails`, `stages`)
-- `.agents/skills/*.md` — per-stage skills: security, correctness, maintainability
+- `.agents/skills/*.md` — per-stage skills for the 3-layer pipeline: `context`, `specialist`, and `critic`
+
+Each stage declares a `role`:
+
+1. **Layer 1 — `context`:** `context-and-intent` reads the pull request title, body, and any linked GitHub issue (`Fixes #123`, `Closes #123`, `#123`) and produces an intent brief.
+2. **Layer 2 — `specialist`:** security, correctness, and maintainability stages review the redacted diff with that intent brief.
+3. **Layer 3 — `critic`:** `critic-and-verifier` deduplicates overlapping findings, drops false positives, and validates severity, category, line anchors, and replacements.
+
+Teams can enable, disable, or customize each stage in `.agents/gandalf.yaml` without changing platform code. If the critic stage fails, Gandalf falls back to deterministically deduplicated specialist findings.
 
 The core validates the YAML with Zod and computes:
 
@@ -59,7 +67,7 @@ Guardrails applied **outside the prompt**:
 
 Each review creates **1 session = 1 trace** in Langfuse, tagged with `session_id`, `model`, `provider`, `config_hash`, `skill_version`, `repo`, and `pr_number`. The pull request review links to the Langfuse session, the root trace, and the GitHub Actions run when those URLs can be resolved.
 
-Gandalf posts a GitHub pull request review instead of a single issue comment. Findings that map to the PR diff are published as inline comments on the Files changed tab, with a clickable `suggestion` block only when the targeted line range is an exact, self-contained replacement. If the range includes unrelated adjacent lines, overlaps another inline comment, or otherwise cannot be applied verbatim, Gandalf degrades the suggestion to a normal fenced snippet. Findings that cannot be anchored stay in the top-level review body so nothing is dropped. The summary reports the overall verdict, severity counts, stage finding counts, and guardrail results without concatenating contradictory stage prose.
+Gandalf posts a GitHub pull request review instead of a single issue comment. Findings that map to the PR diff are published as inline comments on the Files changed tab, with a clickable `suggestion` block only when the targeted line range is an exact, self-contained replacement. If the range includes unrelated adjacent lines, overlaps another inline comment, or otherwise cannot be applied verbatim, Gandalf degrades the suggestion to a normal fenced snippet. Findings that cannot be anchored stay in the top-level review body so nothing is dropped. The summary reports the overall verdict, severity counts, stage finding counts, the critic pass (`Specialist findings: N -> Verified final findings: M`), and guardrail results without concatenating contradictory stage prose.
 
 ## Observability
 

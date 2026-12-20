@@ -125,7 +125,12 @@ export async function runEvaluation(options: EvalRunOptions = {}): Promise<EvalR
       publishReview: false,
       diffPath: goldenCase.diffPath,
       repoRoot,
-      title: goldenCase.title,
+      title: goldenCase.prContext?.title ?? goldenCase.title,
+      prContext: {
+        title: goldenCase.prContext?.title ?? goldenCase.title,
+        body: goldenCase.prContext?.body ?? goldenCase.description,
+      },
+      ticketContext: goldenCase.ticketContext,
       repoLabel: env.GITHUB_REPOSITORY ?? "local/gandalf-eval",
       sessionId: `eval-${goldenCase.id}-run-${runId}`,
       timeoutSeconds: dryRun ? undefined : liveCaseTimeoutSeconds(env, loaded.config.limits.timeoutSeconds),

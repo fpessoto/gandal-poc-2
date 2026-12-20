@@ -110,6 +110,7 @@ async function loadSkills(agentsDir: string, config: GandalfConfig): Promise<Loa
       id: stage.id,
       path: stage.skill,
       content,
+      role: stage.role,
     });
   }
 

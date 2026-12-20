@@ -44,6 +44,7 @@ describe("PR comment rendering", () => {
       inlineCount: 1,
       fallbackFindings: [],
       includeFindingsInBody: false,
+      criticSummary: "Specialist findings: 2 -> Verified final findings: 1 (1 deduplicated/filtered)",
     });
 
     expect(markdown).toContain(COMMENT_MARKER);
@@ -52,6 +53,7 @@ describe("PR comment rendering", () => {
     expect(markdown).toContain("- Critical: 1");
     expect(markdown).toContain("- Posted inline: 1");
     expect(markdown).toContain("- Included in this summary: 0");
+    expect(markdown).toContain("Specialist findings: 2 -> Verified final findings: 1 (1 deduplicated/filtered)");
     expect(markdown).toContain("- security-and-secrets: 1 finding");
     expect(markdown).toContain("- correctness-and-bugs: 0 findings");
     expect(markdown).toContain("### Guardrails");
