@@ -4,5 +4,6 @@ coverage/
 .env
 .env.*
 !.env.example
+.cursor/langfuse.json
 *.log
 .DS_Store

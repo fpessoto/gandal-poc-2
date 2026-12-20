@@ -42,6 +42,8 @@ function buildMockReview(prompt: string): ReviewOutput {
         "Anyone who can read the repository, a fork, or CI logs could reuse that credential. If it is a real key, it should be treated as leaked even after the line is deleted.",
       suggestion:
         "Move the secret to an environment variable or a secret manager, then rotate the exposed value.\n\n```ts\nconst apiKey = process.env.INVENTORY_API_KEY;\nif (!apiKey) {\n  throw new Error(\"INVENTORY_API_KEY is required\");\n}\n```",
+      replacement:
+        'const apiKey = process.env.INVENTORY_API_KEY;\nif (!apiKey) {\n  throw new Error("INVENTORY_API_KEY is required");\n}',
     });
   }
 
@@ -50,7 +52,7 @@ function buildMockReview(prompt: string): ReviewOutput {
       severity: "high",
       category: "security-and-secrets",
       file,
-      line: firstAddedLine(prompt) ?? 1,
+      line: findAddedLine(prompt, /SELECT \*/) ?? firstAddedLine(prompt) ?? 1,
       title: "Possible SQL injection",
       explanation:
         "The new query interpolates `item.sku` into a SQL string instead of binding it as a parameter.",
@@ -58,6 +60,7 @@ function buildMockReview(prompt: string): ReviewOutput {
         "A crafted SKU could change the meaning of the query, leak inventory rows, or modify data if this string is ever executed against a real database.",
       suggestion:
         "Use a parameterized query or a query builder so untrusted input cannot become SQL.\n\n```ts\nconst query = \"SELECT * FROM inventory WHERE sku = ?\";\nawait db.query(query, [item.sku]);\n```",
+      replacement: '  const query = "SELECT * FROM inventory WHERE sku = ?";',
     });
   }
 
@@ -66,7 +69,7 @@ function buildMockReview(prompt: string): ReviewOutput {
       severity: "high",
       category: "correctness-and-bugs",
       file,
-      line: firstAddedLine(prompt) ?? 1,
+      line: findAddedLine(prompt, /quantity\s*<=\s*0/) ?? firstAddedLine(prompt) ?? 1,
       title: "Suspicious availability check",
       explanation:
         "The updated condition looks inverted or incomplete compared with the intended stock check.",
@@ -74,6 +77,7 @@ function buildMockReview(prompt: string): ReviewOutput {
         "Callers could reserve items that are out of stock, or reject orders that should succeed, which would corrupt inventory counts.",
       suggestion:
         "Keep the original rule that a request is valid only when it is positive and does not exceed on-hand quantity, then add a unit test for the zero-stock case.\n\n```ts\nreturn requested > 0 && item.quantity >= requested;\n```",
+      replacement: "  return requested > 0 && item.quantity >= requested;",
     });
   }
 
@@ -118,4 +122,37 @@ function firstDiffFile(prompt: string): string | undefined {
 function firstAddedLine(prompt: string): number | undefined {
   const hunk = prompt.match(/^@@ -\d+(?:,\d+)? \+(\d+)/m);
   return hunk ? Number(hunk[1]) : undefined;
+}
+
+function findAddedLine(prompt: string, pattern: RegExp): number | undefined {
+  const lines = prompt.split(/\r?\n/);
+  let newLine = 0;
+  let inHunk = false;
+
+  for (const line of lines) {
+    const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)/);
+    if (hunk) {
+      newLine = Number(hunk[1]);
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk) {
+      continue;
+    }
+    if (line.startsWith("+") && !line.startsWith("+++")) {
+      if (pattern.test(line)) {
+        return newLine;
+      }
+      newLine += 1;
+      continue;
+    }
+    if (line.startsWith("-") && !line.startsWith("---")) {
+      continue;
+    }
+    if (line.startsWith(" ") || line.length === 0) {
+      newLine += 1;
+    }
+  }
+
+  return undefined;
 }

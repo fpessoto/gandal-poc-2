@@ -17,3 +17,5 @@ Rules:
 - In the summary, briefly say what this pull request changes and what you checked for maintainability
 - For every finding, explain what the issue is, why it will slow the next engineer down, and a practical rename or refactor
 - When a code change would help, include a short fenced code snippet in the suggestion
+- Use the new-file line number from the RIGHT side of the diff
+- When a one-click replacement is safe, put the exact replacement source in `replacement`

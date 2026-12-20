@@ -42,3 +42,15 @@ export class LlmError extends GandalfError {
     this.name = "LlmError";
   }
 }
+
+export class GitHubApiError extends GandalfError {
+  readonly status: number;
+  readonly detail: string;
+
+  constructor(status: number, detail: string, message: string) {
+    super("GITHUB_API_ERROR", message);
+    this.name = "GitHubApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}

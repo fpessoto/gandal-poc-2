@@ -16,4 +16,6 @@ Rules:
 - In the summary, briefly say what this pull request changes and what you checked for correctness
 - For every finding, explain what the issue is, the failing scenario, why it matters in this change, and a practical fix
 - When a code change would help, include a short fenced code snippet in the suggestion
+- Use the new-file line number from the RIGHT side of the diff
+- When a one-click replacement is safe, put the exact replacement source in `replacement`
 - Skip purely stylistic nits in this stage
