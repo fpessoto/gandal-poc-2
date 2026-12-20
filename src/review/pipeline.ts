@@ -1,0 +1,252 @@
+import { readFile } from "node:fs/promises";
+import { loadAgentConfig } from "../config/load.js";
+import type { LoadedAgentConfig } from "../config/schema.js";
+import { TimeoutError } from "../errors.js";
+import { GitHubClient, parseRepository, resolvePullRequestNumber } from "../github/client.js";
+import { renderReviewComment } from "../github/comment.js";
+import { applyDiffBudget, assertCostBudget, estimateCostUsd } from "../guardrails/budget.js";
+import { redactSecrets } from "../guardrails/dlp.js";
+import { requestedMcpsFromConfig, validateMcpAllowlist } from "../guardrails/mcp.js";
+import { createTimeout, isAbortError, throwIfAborted } from "../guardrails/timeout.js";
+import { createLlmGateway } from "../llm/gateway.js";
+import { parseReviewOutput } from "../llm/schema.js";
+import type { LlmAdapter, LlmUsage } from "../llm/types.js";
+import { createSessionTracer, type SessionTracer } from "../observability/langfuse.js";
+import { consolidateReviews } from "./consolidate.js";
+import { buildSystemPrompt, buildUserPrompt } from "./prompt.js";
+
+export interface ReviewRunOptions {
+  dryRun?: boolean;
+  diffPath?: string;
+  repoRoot?: string;
+  configPath?: string;
+  env?: NodeJS.ProcessEnv;
+  llm?: LlmAdapter;
+  fetchImpl?: typeof fetch;
+}
+
+export interface ReviewRunResult {
+  comment: string;
+  sessionId: string;
+  configHash: string;
+  skillVersion: string;
+  redactionCount: number;
+  findingsCount: number;
+  model: string;
+  provider: string;
+  dryRun: boolean;
+}
+
+export async function runReview(options: ReviewRunOptions = {}): Promise<ReviewRunResult> {
+  const env = options.env ?? process.env;
+  const dryRun = Boolean(options.dryRun);
+  const loaded = await loadAgentConfig({
+    repoRoot: options.repoRoot,
+    configPath: options.configPath,
+    env,
+  });
+
+  validateMcpAllowlist(
+    requestedMcpsFromConfig(loaded.config.guardrails.allowedMcps),
+    loaded.config.guardrails.allowedMcps,
+  );
+
+  const timeout = createTimeout(loaded.config.limits.timeoutSeconds);
+  const tracerBox: { current?: SessionTracer } = {};
+
+  try {
+    return await executeReview({
+      options,
+      env,
+      dryRun,
+      loaded,
+      signal: timeout.signal,
+      tracerBox,
+    });
+  } catch (error) {
+    if (isAbortError(error) || timeout.signal.aborted) {
+      throw new TimeoutError(
+        `Review exceeded hard timeout of ${loaded.config.limits.timeoutSeconds}s.`,
+      );
+    }
+    throw error;
+  } finally {
+    timeout.cancel();
+    if (tracerBox.current) {
+      await tracerBox.current.flush();
+    }
+  }
+}
+
+async function executeReview(input: {
+  options: ReviewRunOptions;
+  env: NodeJS.ProcessEnv;
+  dryRun: boolean;
+  loaded: LoadedAgentConfig;
+  signal: AbortSignal;
+  tracerBox: { current?: SessionTracer };
+}): Promise<ReviewRunResult> {
+  const { options, env, dryRun, loaded, signal, tracerBox } = input;
+  throwIfAborted(signal, loaded.config.limits.timeoutSeconds);
+
+  const pr = await loadReviewTarget({ options, env, dryRun });
+  const budgeted = applyDiffBudget(pr.diff, loaded.config.limits);
+  const redaction = redactSecrets(budgeted.diff, loaded.config.guardrails.redactSecrets);
+
+  const sessionId = buildSessionId(pr.prNumber, env);
+  const tracer = createSessionTracer({
+    sessionId,
+    tags: {
+      session_id: sessionId,
+      model: loaded.config.model,
+      provider: dryRun ? "mock" : loaded.config.provider,
+      config_hash: loaded.configHash,
+      skill_version: loaded.skillVersion,
+      repo: pr.repoLabel,
+      pr_number: pr.prNumber,
+    },
+    env,
+    fetchImpl: options.fetchImpl,
+  });
+  tracerBox.current = tracer;
+  tracer.recordEvent("guardrails", {
+    redactionCount: redaction.redactionCount,
+    truncated: budgeted.truncated,
+    fileCount: budgeted.fileCount,
+  });
+
+  const llm =
+    options.llm ??
+    createLlmGateway({
+      provider: loaded.config.provider,
+      dryRun,
+      env,
+      fetchImpl: options.fetchImpl,
+    });
+
+  const userPrompt = buildUserPrompt({
+    repo: pr.repoLabel,
+    prNumber: pr.prNumber,
+    title: pr.title,
+    diff: redaction.text,
+    truncated: budgeted.truncated,
+  });
+
+  const stageOutputs = [];
+  let spentUsd = 0;
+  const totalUsage: LlmUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+
+  for (const skill of loaded.skills) {
+    throwIfAborted(signal, loaded.config.limits.timeoutSeconds);
+    const started = Date.now();
+    const completion = await llm.complete({
+      system: buildSystemPrompt(skill),
+      user: userPrompt,
+      model: loaded.config.model,
+      signal,
+    });
+    const parsed = parseReviewOutput(completion.text);
+    stageOutputs.push(parsed);
+
+    totalUsage.inputTokens += completion.usage.inputTokens;
+    totalUsage.outputTokens += completion.usage.outputTokens;
+    totalUsage.totalTokens += completion.usage.totalTokens;
+    spentUsd += estimateCostUsd(completion.usage.inputTokens, completion.usage.outputTokens);
+    assertCostBudget(spentUsd, loaded.config.limits.maxCostUsd);
+
+    tracer.recordGeneration({
+      name: `stage:${skill.id}`,
+      model: loaded.config.model,
+      input: userPrompt,
+      output: completion.text,
+      startTimeMs: started,
+      endTimeMs: Date.now(),
+      inputTokens: completion.usage.inputTokens,
+      outputTokens: completion.usage.outputTokens,
+      metadata: {
+        stage: skill.id,
+        latencyMs: completion.latencyMs,
+        findingsCount: parsed.findings.length,
+        redactionCount: redaction.redactionCount,
+      },
+    });
+  }
+
+  const review = consolidateReviews(stageOutputs);
+  const comment = renderReviewComment({
+    review,
+    model: loaded.config.model,
+    provider: dryRun ? "mock" : loaded.config.provider,
+    sessionId,
+    configHash: loaded.configHash,
+    skillVersion: loaded.skillVersion,
+    redactionCount: redaction.redactionCount,
+    truncated: budgeted.truncated,
+    dryRun,
+  });
+
+  tracer.setOutput(comment);
+  tracer.recordEvent("review_complete", {
+    findingsCount: review.findings.length,
+    verdict: review.verdict,
+    inputTokens: totalUsage.inputTokens,
+    outputTokens: totalUsage.outputTokens,
+  });
+
+  if (!dryRun) {
+    const { owner, repo } = parseRepository(pr.repoLabel);
+    const client = new GitHubClient(env.GITHUB_TOKEN ?? "", options.fetchImpl);
+    await client.upsertReviewComment(owner, repo, Number(pr.prNumber), comment);
+  }
+
+  return {
+    comment,
+    sessionId,
+    configHash: loaded.configHash,
+    skillVersion: loaded.skillVersion,
+    redactionCount: redaction.redactionCount,
+    findingsCount: review.findings.length,
+    model: loaded.config.model,
+    provider: dryRun ? "mock" : loaded.config.provider,
+    dryRun,
+  };
+}
+
+async function loadReviewTarget(input: {
+  options: ReviewRunOptions;
+  env: NodeJS.ProcessEnv;
+  dryRun: boolean;
+}): Promise<{ diff: string; title: string; repoLabel: string; prNumber: string }> {
+  if (input.dryRun) {
+    if (!input.options.diffPath) {
+      throw new Error("--dry-run requires --diff <path>.");
+    }
+    const diff = await readFile(input.options.diffPath, "utf8");
+    return {
+      diff,
+      title: "dry-run",
+      repoLabel: input.env.GITHUB_REPOSITORY ?? "local/dry-run",
+      prNumber: input.env.PR_NUMBER ?? "0",
+    };
+  }
+
+  const { owner, repo } = parseRepository(input.env.GITHUB_REPOSITORY);
+  const pullNumber = await resolvePullRequestNumber(input.env);
+  if (!pullNumber) {
+    throw new Error("Unable to resolve pull request number from PR_NUMBER or GITHUB_EVENT_PATH.");
+  }
+
+  const client = new GitHubClient(input.env.GITHUB_TOKEN ?? "", input.options.fetchImpl);
+  const pull = await client.loadPullRequest(owner, repo, pullNumber);
+  return {
+    diff: pull.diff,
+    title: pull.title,
+    repoLabel: `${owner}/${repo}`,
+    prNumber: String(pull.pullNumber),
+  };
+}
+
+export function buildSessionId(prNumber: string, env: NodeJS.ProcessEnv): string {
+  const runId = env.GITHUB_RUN_ID ?? env.GANDALF_RUN_ID ?? "local";
+  return `pr-${prNumber}-run-${runId}`;
+}

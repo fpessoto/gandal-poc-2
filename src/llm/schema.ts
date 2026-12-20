@@ -1,0 +1,88 @@
+import { z } from "zod";
+
+export const severitySchema = z.enum(["critical", "high", "medium", "low", "info"]);
+export const verdictSchema = z.enum(["approve", "comment", "request_changes"]);
+
+export const findingSchema = z.object({
+  severity: severitySchema,
+  category: z.string().min(1),
+  file: z.string().min(1),
+  line: z.number().int().nonnegative(),
+  title: z.string().min(1),
+  explanation: z.string().min(1),
+  suggestion: z.string().min(1),
+});
+
+export const reviewOutputSchema = z.object({
+  summary: z.string().min(1),
+  verdict: verdictSchema,
+  findings: z.array(findingSchema),
+});
+
+export type Severity = z.infer<typeof severitySchema>;
+export type Verdict = z.infer<typeof verdictSchema>;
+export type Finding = z.infer<typeof findingSchema>;
+export type ReviewOutput = z.infer<typeof reviewOutputSchema>;
+
+export const REVIEW_JSON_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["summary", "verdict", "findings"],
+  properties: {
+    summary: { type: "string" },
+    verdict: { type: "string", enum: ["approve", "comment", "request_changes"] },
+    findings: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: [
+          "severity",
+          "category",
+          "file",
+          "line",
+          "title",
+          "explanation",
+          "suggestion",
+        ],
+        properties: {
+          severity: {
+            type: "string",
+            enum: ["critical", "high", "medium", "low", "info"],
+          },
+          category: { type: "string" },
+          file: { type: "string" },
+          line: { type: "integer" },
+          title: { type: "string" },
+          explanation: { type: "string" },
+          suggestion: { type: "string" },
+        },
+      },
+    },
+  },
+} as const;
+
+export function extractJsonObject(raw: string): unknown {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = (fenced?.[1] ?? trimmed).trim();
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error("Model output did not contain a JSON object.");
+  }
+  return JSON.parse(candidate.slice(start, end + 1)) as unknown;
+}
+
+export function parseReviewOutput(raw: string): ReviewOutput {
+  const parsed = extractJsonObject(raw);
+  const result = reviewOutputSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new Error(
+      `Structured review output failed validation: ${result.error.issues
+        .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+        .join("; ")}`,
+    );
+  }
+  return result.data;
+}

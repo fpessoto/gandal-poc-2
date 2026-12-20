@@ -1,0 +1,19 @@
+version: "1"
+agent: gandalf
+provider: gemini
+model: gemini-3.5-flash-lite
+limits:
+  maxDiffChars: 80000
+  maxFiles: 40
+  timeoutSeconds: 120
+  maxCostUsd: 0.05
+guardrails:
+  redactSecrets: true
+  allowedMcps: []
+stages:
+  - id: security-and-secrets
+    skill: skills/security-and-secrets.md
+  - id: correctness-and-bugs
+    skill: skills/correctness-and-bugs.md
+  - id: maintainability
+    skill: skills/maintainability.md
