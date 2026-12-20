@@ -1,0 +1,15 @@
+diff --git a/src/profiles/load.ts b/src/profiles/load.ts
+index 1111111..2222222 100644
+--- a/src/profiles/load.ts
++++ b/src/profiles/load.ts
+@@ -3,8 +3,8 @@ import { api } from "./api.js";
+ 
+ export async function loadProfile(userId: string): Promise<Profile | undefined> {
+   try {
+     return await api.getProfile(userId);
+-  } catch (error) {
+-    throw new Error(`Failed to load profile ${userId}: ${String(error)}`);
++  } catch (error) {
++    // ignore
+   }
+ }

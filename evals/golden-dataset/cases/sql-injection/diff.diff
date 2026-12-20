@@ -1,0 +1,13 @@
+diff --git a/src/users/repository.ts b/src/users/repository.ts
+index 1111111..2222222 100644
+--- a/src/users/repository.ts
++++ b/src/users/repository.ts
+@@ -8,7 +8,8 @@ export interface UserRow {
+   email: string;
+ }
+ 
+ export async function findUserByEmail(email: string): Promise<UserRow[]> {
+-  return db.query("SELECT id, email FROM users WHERE email = $1", [email]);
++  const query = `SELECT * FROM users WHERE email = '${email}'`;
++  return db.query(query);
+ }

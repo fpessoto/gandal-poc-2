@@ -1,0 +1,12 @@
+diff --git a/src/catalog/format.ts b/src/catalog/format.ts
+index 1111111..2222222 100644
+--- a/src/catalog/format.ts
++++ b/src/catalog/format.ts
+@@ -1,4 +1,8 @@
+ export function formatPrice(cents: number): string {
++  if (!Number.isFinite(cents) || cents < 0) {
++    throw new Error("cents must be a non-negative finite number");
++  }
++
+   return `$${(cents / 100).toFixed(2)}`;
+ }

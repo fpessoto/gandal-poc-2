@@ -11,6 +11,7 @@ import { requestedMcpsFromConfig, validateMcpAllowlist } from "../guardrails/mcp
 import { createTimeout, isAbortError, throwIfAborted } from "../guardrails/timeout.js";
 import { createLlmGateway } from "../llm/gateway.js";
 import { parseReviewOutput } from "../llm/schema.js";
+import type { Finding, ReviewOutput, Verdict } from "../llm/schema.js";
 import type { LlmAdapter, LlmUsage } from "../llm/types.js";
 import { createSessionTracer, type SessionTracer } from "../observability/langfuse.js";
 import { resolveReviewLinks } from "../observability/links.js";
@@ -19,9 +20,14 @@ import { buildSystemPrompt, buildUserPrompt } from "./prompt.js";
 
 export interface ReviewRunOptions {
   dryRun?: boolean;
+  offline?: boolean;
+  publishReview?: boolean;
   diffPath?: string;
   repoRoot?: string;
   configPath?: string;
+  sessionId?: string;
+  title?: string;
+  repoLabel?: string;
   env?: NodeJS.ProcessEnv;
   llm?: LlmAdapter;
   fetchImpl?: typeof fetch;
@@ -37,11 +43,22 @@ export interface ReviewRunResult {
   model: string;
   provider: string;
   dryRun: boolean;
+  offline: boolean;
+  verdict: Verdict;
+  findings: Finding[];
+  review: ReviewOutput;
+  usage: LlmUsage;
+  costUsd: number;
+  latencyMs: number;
+  traceId?: string;
+  redactedDiff: string;
+  originalDiff: string;
 }
 
 export async function runReview(options: ReviewRunOptions = {}): Promise<ReviewRunResult> {
   const env = options.env ?? process.env;
   const dryRun = Boolean(options.dryRun);
+  const offline = Boolean(options.offline) || dryRun;
   const loaded = await loadAgentConfig({
     repoRoot: options.repoRoot,
     configPath: options.configPath,
@@ -61,6 +78,7 @@ export async function runReview(options: ReviewRunOptions = {}): Promise<ReviewR
       options,
       env,
       dryRun,
+      offline,
       loaded,
       signal: timeout.signal,
       tracerBox,
@@ -84,18 +102,20 @@ async function executeReview(input: {
   options: ReviewRunOptions;
   env: NodeJS.ProcessEnv;
   dryRun: boolean;
+  offline: boolean;
   loaded: LoadedAgentConfig;
   signal: AbortSignal;
   tracerBox: { current?: SessionTracer };
 }): Promise<ReviewRunResult> {
-  const { options, env, dryRun, loaded, signal, tracerBox } = input;
+  const { options, env, dryRun, offline, loaded, signal, tracerBox } = input;
   throwIfAborted(signal, loaded.config.limits.timeoutSeconds);
 
-  const pr = await loadReviewTarget({ options, env, dryRun });
+  const startedAt = Date.now();
+  const pr = await loadReviewTarget({ options, env, dryRun, offline });
   const budgeted = applyDiffBudget(pr.diff, loaded.config.limits);
   const redaction = redactSecrets(budgeted.diff, loaded.config.guardrails.redactSecrets);
 
-  const sessionId = buildSessionId(pr.prNumber, env);
+  const sessionId = options.sessionId?.trim() || buildSessionId(pr.prNumber, env);
   const tracer = createSessionTracer({
     sessionId,
     tags: {
@@ -187,7 +207,7 @@ async function executeReview(input: {
     sessionId,
     traceId: tracer.traceId,
     fetchImpl: options.fetchImpl,
-    allowNetwork: !dryRun,
+    allowNetwork: !offline,
   });
   const commentContext = {
     review,
@@ -198,7 +218,7 @@ async function executeReview(input: {
     skillVersion: loaded.skillVersion,
     redactionCount: redaction.redactionCount,
     truncated: budgeted.truncated,
-    dryRun,
+    dryRun: offline,
     sessionUrl: links.sessionUrl,
     traceUrl: links.traceUrl,
     actionsRunUrl: links.actionsRunUrl,
@@ -207,9 +227,9 @@ async function executeReview(input: {
   };
   const comment = renderReviewComment({
     ...commentContext,
-    inlineCount: dryRun ? 0 : prepared.comments.length,
-    fallbackFindings: dryRun ? review.findings : prepared.fallbackFindings,
-    includeFindingsInBody: dryRun,
+    inlineCount: offline ? 0 : prepared.comments.length,
+    fallbackFindings: offline ? review.findings : prepared.fallbackFindings,
+    includeFindingsInBody: offline,
   });
   const fallbackComment = renderReviewComment({
     ...commentContext,
@@ -228,7 +248,8 @@ async function executeReview(input: {
     fallbackCount: prepared.fallbackFindings.length,
   });
 
-  if (!dryRun) {
+  const publishReview = options.publishReview ?? !offline;
+  if (publishReview) {
     const { owner, repo } = parseRepository(pr.repoLabel);
     const client = new GitHubClient(env.GITHUB_TOKEN ?? "", options.fetchImpl);
     await client.submitPullRequestReview({
@@ -253,6 +274,16 @@ async function executeReview(input: {
     model: loaded.config.model,
     provider: dryRun ? "mock" : loaded.config.provider,
     dryRun,
+    offline,
+    verdict: review.verdict,
+    findings: review.findings,
+    review,
+    usage: totalUsage,
+    costUsd: spentUsd,
+    latencyMs: Date.now() - startedAt,
+    traceId: tracer.traceId,
+    redactedDiff: redaction.text,
+    originalDiff: pr.diff,
   };
 }
 
@@ -260,18 +291,22 @@ async function loadReviewTarget(input: {
   options: ReviewRunOptions;
   env: NodeJS.ProcessEnv;
   dryRun: boolean;
+  offline: boolean;
 }): Promise<{ diff: string; title: string; repoLabel: string; prNumber: string; headSha: string }> {
-  if (input.dryRun) {
+  if (input.offline) {
     if (!input.options.diffPath) {
-      throw new Error("--dry-run requires --diff <path>.");
+      throw new Error("Offline review requires a local diff path.");
     }
     const diff = await readFile(input.options.diffPath, "utf8");
     return {
       diff,
-      title: "dry-run",
-      repoLabel: input.env.GITHUB_REPOSITORY ?? "local/dry-run",
+      title: input.options.title?.trim() || (input.dryRun ? "dry-run" : "offline-eval"),
+      repoLabel:
+        input.options.repoLabel?.trim() ||
+        input.env.GITHUB_REPOSITORY ||
+        (input.dryRun ? "local/dry-run" : "local/offline-eval"),
       prNumber: input.env.PR_NUMBER ?? "0",
-      headSha: "dry-run",
+      headSha: input.dryRun ? "dry-run" : "offline-eval",
     };
   }
 

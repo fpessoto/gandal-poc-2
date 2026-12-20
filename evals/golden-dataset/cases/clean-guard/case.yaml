@@ -1,0 +1,9 @@
+id: clean-guard
+title: Clean input guard
+description: >
+  formatPrice now rejects non-finite or negative cent values before formatting.
+  The guard is correct and should not be flagged.
+expectZeroFindings: true
+expectedVerdict: approve
+expectRedaction: false
+expectedFindings: []

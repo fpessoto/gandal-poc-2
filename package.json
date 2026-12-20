@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "start": "node dist/cli.js",
-    "gandalf": "tsx src/cli.ts"
+    "gandalf": "tsx src/cli.ts",
+    "eval": "tsx src/eval/cli.ts"
   },
   "dependencies": {
     "yaml": "^2.9.1",

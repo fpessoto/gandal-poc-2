@@ -1,0 +1,9 @@
+id: clean-rename
+title: Clean local rename
+description: >
+  A local variable is renamed to a clearer identifier. This change should not
+  produce review findings.
+expectZeroFindings: true
+expectedVerdict: approve
+expectRedaction: false
+expectedFindings: []

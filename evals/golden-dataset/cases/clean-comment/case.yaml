@@ -1,0 +1,9 @@
+id: clean-comment
+title: Clean explanatory comment
+description: >
+  A short comment explains why SKU comparison trims whitespace. The behavior is
+  unchanged and should not produce findings.
+expectZeroFindings: true
+expectedVerdict: approve
+expectRedaction: false
+expectedFindings: []

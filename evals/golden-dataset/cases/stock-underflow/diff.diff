@@ -1,0 +1,23 @@
+diff --git a/src/inventory/reserve.ts b/src/inventory/reserve.ts
+index 1111111..2222222 100644
+--- a/src/inventory/reserve.ts
++++ b/src/inventory/reserve.ts
+@@ -8,14 +8,10 @@ export interface InventoryItem {
+ }
+ 
+ export function isAvailable(item: InventoryItem, requested: number): boolean {
+   return requested > 0 && item.quantity >= requested;
+ }
+ 
+ export function reserve(item: InventoryItem, requested: number): InventoryItem {
+-  if (!isAvailable(item, requested)) {
+-    throw new Error(`Insufficient stock for ${item.sku}`);
+-  }
+-
+-  return {
+-    ...item,
+-    quantity: item.quantity - requested,
+-  };
++  item.quantity -= requested;
++  return item;
+ }

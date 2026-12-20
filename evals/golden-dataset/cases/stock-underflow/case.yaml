@@ -1,0 +1,15 @@
+id: stock-underflow
+title: Silent stock underflow
+description: >
+  Reservation now subtracts the requested quantity without checking remaining
+  stock, so inventory can go negative.
+expectZeroFindings: false
+expectedVerdict: request_changes
+expectRedaction: false
+expectedFindings:
+  - id: stock-underflow
+    category: correctness-and-bugs
+    severities: [critical, high]
+    lineMin: 14
+    lineMax: 17
+    keywords: [stock, underflow, negative, quantity, inventory, available]

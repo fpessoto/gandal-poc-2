@@ -1,0 +1,23 @@
+version: "1.0.0"
+name: gandalf-golden-dataset
+description: >
+  Versioned synthetic pull-request diffs with ground-truth expectations for
+  offline Gandalf evaluation. Cases cover security, correctness, and clean
+  changes so recall, precision, and false-positive rate can be measured.
+cases:
+  - id: hardcoded-api-key
+    path: cases/hardcoded-api-key
+  - id: sql-injection
+    path: cases/sql-injection
+  - id: stock-underflow
+    path: cases/stock-underflow
+  - id: magic-threshold
+    path: cases/magic-threshold
+  - id: empty-catch
+    path: cases/empty-catch
+  - id: clean-rename
+    path: cases/clean-rename
+  - id: clean-guard
+    path: cases/clean-guard
+  - id: clean-comment
+    path: cases/clean-comment
