@@ -114,7 +114,11 @@ export async function runEvaluation(options: EvalRunOptions = {}): Promise<EvalR
   let langfuseAttempted = false;
   let langfusePosted = false;
 
-  for (const goldenCase of dataset.cases) {
+  for (const [index, goldenCase] of dataset.cases.entries()) {
+    if (!dryRun && index > 0) {
+      await sleep(liveCaseDelayMs(env));
+    }
+
     const result = await runReview({
       dryRun,
       offline: true,
@@ -124,6 +128,7 @@ export async function runEvaluation(options: EvalRunOptions = {}): Promise<EvalR
       title: goldenCase.title,
       repoLabel: env.GITHUB_REPOSITORY ?? "local/gandalf-eval",
       sessionId: `eval-${goldenCase.id}-run-${runId}`,
+      timeoutSeconds: dryRun ? undefined : liveCaseTimeoutSeconds(env, loaded.config.limits.timeoutSeconds),
       env: {
         ...reviewEnv,
         GANDALF_RUN_ID: runId,
@@ -359,4 +364,26 @@ function withoutLangfuseKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   delete next.LANGFUSE_PUBLIC_KEY;
   delete next.LANGFUSE_SECRET_KEY;
   return next;
+}
+
+function liveCaseDelayMs(env: NodeJS.ProcessEnv): number {
+  const parsed = Number(env.GANDALF_EVAL_CASE_DELAY_MS);
+  if (Number.isFinite(parsed) && parsed >= 0) {
+    return parsed;
+  }
+  return 8_000;
+}
+
+function liveCaseTimeoutSeconds(env: NodeJS.ProcessEnv, fallback: number): number {
+  const parsed = Number(env.GANDALF_EVAL_TIMEOUT_SECONDS);
+  if (Number.isFinite(parsed) && parsed > 0) {
+    return parsed;
+  }
+  return Math.max(fallback, 300);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }

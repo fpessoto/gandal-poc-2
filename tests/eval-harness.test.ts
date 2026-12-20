@@ -28,6 +28,7 @@ describe("eval harness", () => {
         LANGFUSE_PUBLIC_KEY: "pk-test",
         LANGFUSE_SECRET_KEY: "sk-test",
         GEMINI_API_KEY: "should-not-be-used",
+        GANDALF_EVAL_CASE_DELAY_MS: "0",
       },
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });

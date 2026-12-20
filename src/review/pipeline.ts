@@ -28,6 +28,7 @@ export interface ReviewRunOptions {
   sessionId?: string;
   title?: string;
   repoLabel?: string;
+  timeoutSeconds?: number;
   env?: NodeJS.ProcessEnv;
   llm?: LlmAdapter;
   fetchImpl?: typeof fetch;
@@ -70,7 +71,8 @@ export async function runReview(options: ReviewRunOptions = {}): Promise<ReviewR
     loaded.config.guardrails.allowedMcps,
   );
 
-  const timeout = createTimeout(loaded.config.limits.timeoutSeconds);
+  const timeoutSeconds = options.timeoutSeconds ?? loaded.config.limits.timeoutSeconds;
+  const timeout = createTimeout(timeoutSeconds);
   const tracerBox: { current?: SessionTracer } = {};
 
   try {
@@ -80,14 +82,13 @@ export async function runReview(options: ReviewRunOptions = {}): Promise<ReviewR
       dryRun,
       offline,
       loaded,
+      timeoutSeconds,
       signal: timeout.signal,
       tracerBox,
     });
   } catch (error) {
     if (isAbortError(error) || timeout.signal.aborted) {
-      throw new TimeoutError(
-        `Review exceeded hard timeout of ${loaded.config.limits.timeoutSeconds}s.`,
-      );
+      throw new TimeoutError(`Review exceeded hard timeout of ${timeoutSeconds}s.`);
     }
     throw error;
   } finally {
@@ -104,11 +105,12 @@ async function executeReview(input: {
   dryRun: boolean;
   offline: boolean;
   loaded: LoadedAgentConfig;
+  timeoutSeconds: number;
   signal: AbortSignal;
   tracerBox: { current?: SessionTracer };
 }): Promise<ReviewRunResult> {
-  const { options, env, dryRun, offline, loaded, signal, tracerBox } = input;
-  throwIfAborted(signal, loaded.config.limits.timeoutSeconds);
+  const { options, env, dryRun, offline, loaded, timeoutSeconds, signal, tracerBox } = input;
+  throwIfAborted(signal, timeoutSeconds);
 
   const startedAt = Date.now();
   const pr = await loadReviewTarget({ options, env, dryRun, offline });
@@ -160,7 +162,7 @@ async function executeReview(input: {
   const totalUsage: LlmUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
 
   for (const skill of loaded.skills) {
-    throwIfAborted(signal, loaded.config.limits.timeoutSeconds);
+    throwIfAborted(signal, timeoutSeconds);
     const started = Date.now();
     const completion = await llm.complete({
       system: buildSystemPrompt(skill),
