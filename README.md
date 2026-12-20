@@ -1,4 +1,4 @@
-# Gandalf 2.0 — PoC (Phase 1 + Phase 2)
+# Gandalf 2.0 — PoC
 
 Central **PR code review** platform with **one core** plus declarative **`.agents/`** config per repository.
 
@@ -159,6 +159,47 @@ npm run eval
 
 `.github/workflows/gandalf-eval.yml` runs on `workflow_dispatch` and on pull requests that change `.agents/**` or `evals/**`. The job writes the Markdown score table to `$GITHUB_STEP_SUMMARY`. If `GEMINI_API_KEY` is missing, including on fork pull requests, the workflow falls back to `--dry-run`.
 
+## Online PR feedback
+
+Reviewers can react with 👍 (`+1`) or 👎 (`-1`) on Gandalf pull request reviews and inline comments. `npm run feedback` maps those reactions to Langfuse numeric scores named `pr_comment_feedback` (`+1` → `1`, `-1` → `0`).
+
+New Gandalf comments include a parseable marker:
+
+```html
+<!-- gandalf-meta: traceId=... stage=... category=... -->
+```
+
+Already-posted reviews still work because the collector also parses Langfuse `.../traces/<traceId>` links. Inline comments without their own trace reference inherit the parent review trace.
+
+Each score uses a deterministic id (`sha256("pr_comment_feedback:" + commentId + ":" + reactionId)`) so repeated runs stay idempotent.
+
+Langfuse Cloud API notes:
+
+- Write scores with `POST /api/public/scores`
+- Read scores with `GET /api/public/v3/scores` (`GET /api/public/scores` returns `410 Gone` on Langfuse Cloud)
+- Read traces/observations with `GET /api/public/v2/observations` (`GET /api/public/traces` and `GET /api/public/sessions` return `410 Gone` on Langfuse Cloud)
+
+```bash
+npm run feedback -- --dry-run
+npm run feedback -- --repo fpessoto/gandal-poc-2 --pr 3
+```
+
+`--dry-run` uses deterministic local fixture reactions and needs no network or API keys. Live mode needs `GITHUB_TOKEN` plus the Langfuse keys. `.github/workflows/gandalf-feedback.yml` runs on `workflow_dispatch` (optional `pr_number`) and daily at 03:00 UTC. If Langfuse secrets are absent, the workflow skips collection and exits successfully.
+
+## Human-in-the-loop auto-improve
+
+`npm run auto-improve` reads low-scoring Langfuse signals (`pr_comment_feedback <= 0`, or eval `recall < 1` / `precision < 1`), inspects the related observations, and proposes a small generic update to `.agents/skills/*.md`. The proposal is validated against the Golden Dataset.
+
+Safety guarantee: auto-improve never merges a pull request and never pushes to `main`. The default mode is dry-run. `--open-pr` creates branch `gandalf/auto-improve-<timestamp>`, commits only skill files, and opens a **draft** pull request for human approval.
+
+```bash
+npm run auto-improve -- --dry-run
+npm run auto-improve -- --open-pr
+npm run auto-improve -- --open-pr --run-live-eval
+```
+
+`.github/workflows/gandalf-auto-improve.yml` is `workflow_dispatch` only. `dry_run` defaults to `true`. A human must trigger the workflow and later review any draft pull request.
+
 ## Scripts
 
 - `npm run typecheck` — TypeScript strict
@@ -166,3 +207,5 @@ npm run eval
 - `npm run build` — compile `dist/`
 - `npm run gandalf -- --dry-run --diff <file>` — local review
 - `npm run eval -- --dry-run` — Golden Dataset evaluation
+- `npm run feedback -- --dry-run` — collect 👍/👎 PR reactions into Langfuse scores
+- `npm run auto-improve -- --dry-run` — propose a human-reviewed skill improvement

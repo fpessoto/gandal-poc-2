@@ -1,6 +1,7 @@
 import type { Finding, ReviewOutput } from "../llm/schema.js";
 import { parseUnifiedDiff, resolveCommentAnchor, type CommentAnchor } from "./diff.js";
 import { renderInlineComment } from "./inline-comment.js";
+import type { GandalfMeta } from "./meta.js";
 import { commentRangesOverlap, snapAnchorBlankSeparators } from "./suggestion-safety.js";
 
 export interface ReviewCommentPayload {
@@ -26,6 +27,7 @@ export interface PreparedReviewComments {
 export function prepareReviewComments(
   review: ReviewOutput,
   diffText: string,
+  meta: GandalfMeta = {},
 ): PreparedReviewComments {
   const diff = parseUnifiedDiff(diffText);
   const comments: ReviewCommentPayload[] = [];
@@ -53,6 +55,11 @@ export function prepareReviewComments(
     comments.push(
       toCommentPayload(item.finding, item.anchor, {
         overlapsOtherComment: overlapping.has(index),
+        meta: {
+          traceId: meta.traceId,
+          stage: item.finding.category,
+          category: item.finding.category,
+        },
       }),
     );
   }
@@ -63,7 +70,7 @@ export function prepareReviewComments(
 export function toCommentPayload(
   finding: Finding,
   anchor: CommentAnchor,
-  options: { overlapsOtherComment?: boolean } = {},
+  options: { overlapsOtherComment?: boolean; meta?: GandalfMeta } = {},
 ): ReviewCommentPayload {
   const payload: ReviewCommentPayload = {
     path: anchor.path,

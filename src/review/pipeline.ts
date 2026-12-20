@@ -395,7 +395,7 @@ async function executeReview(input: {
 
   const review = criticResult.review;
   const criticSummary = criticSkills.length > 0 ? formatCriticSummaryLine(criticResult) : undefined;
-  const prepared = prepareReviewComments(review, pr.diff);
+  const prepared = prepareReviewComments(review, pr.diff, { traceId: tracer.traceId });
   const links = await resolveReviewLinks({
     env,
     sessionId,
@@ -415,6 +415,7 @@ async function executeReview(input: {
     dryRun: offline,
     sessionUrl: links.sessionUrl,
     traceUrl: links.traceUrl,
+    traceId: tracer.traceId,
     actionsRunUrl: links.actionsRunUrl,
     actionsRunId: links.actionsRunId,
     stages,
