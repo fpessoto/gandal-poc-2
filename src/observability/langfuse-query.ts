@@ -41,10 +41,18 @@ export interface LangfuseObservationRecord {
   output?: string;
 }
 
+export const LANGFUSE_QUERY_MAX_RETRIES = 3;
+export const LANGFUSE_QUERY_MAX_RETRY_DELAY_MS = 65_000;
+export const LANGFUSE_QUERY_MIN_INTERVAL_MS = 2_100;
+
 export interface LangfuseQueryOptions {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
+  sleepImpl?: (ms: number) => Promise<void>;
+  minRequestIntervalMs?: number;
 }
+
+let lastLangfuseQueryAt = 0;
 
 export class LangfuseQueryError extends Error {
   readonly status?: number;
@@ -81,6 +89,8 @@ export async function listLangfuseScores(options: {
   limit?: number;
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
+  sleepImpl?: (ms: number) => Promise<void>;
+  minRequestIntervalMs?: number;
 }): Promise<LangfuseScoreRecord[]> {
   const auth = resolveLangfuseQueryAuth(options.env ?? process.env);
   if (!auth) {
@@ -122,7 +132,7 @@ export async function listLangfuseScores(options: {
     const payload = await langfuseGet<{
       data?: unknown[];
       meta?: { cursor?: string | null };
-    }>(auth, `${LANGFUSE_SCORES_READ_PATH}?${params.toString()}`, options.fetchImpl);
+    }>(auth, `${LANGFUSE_SCORES_READ_PATH}?${params.toString()}`, options);
 
     for (const item of payload.data ?? []) {
       const parsed = parseScoreRecord(item);
@@ -144,6 +154,8 @@ export async function listLangfuseObservations(options: {
   limit?: number;
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
+  sleepImpl?: (ms: number) => Promise<void>;
+  minRequestIntervalMs?: number;
 }): Promise<LangfuseObservationRecord[]> {
   const auth = resolveLangfuseQueryAuth(options.env ?? process.env);
   if (!auth) {
@@ -172,7 +184,7 @@ export async function listLangfuseObservations(options: {
     const payload = await langfuseGet<{
       data?: unknown[];
       meta?: { cursor?: string | null };
-    }>(auth, `${LANGFUSE_OBSERVATIONS_READ_PATH}?${params.toString()}`, options.fetchImpl);
+    }>(auth, `${LANGFUSE_OBSERVATIONS_READ_PATH}?${params.toString()}`, options);
 
     for (const item of payload.data ?? []) {
       const parsed = parseObservationRecord(item);
@@ -189,26 +201,113 @@ export async function listLangfuseObservations(options: {
 async function langfuseGet<T>(
   auth: LangfuseQueryAuth,
   pathname: string,
-  fetchImpl: typeof fetch = fetch,
+  options: LangfuseQueryOptions = {},
 ): Promise<T> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const sleepImpl = options.sleepImpl ?? sleep;
+  const minIntervalMs = options.minRequestIntervalMs ?? LANGFUSE_QUERY_MIN_INTERVAL_MS;
   const authHeader = Buffer.from(`${auth.publicKey}:${auth.secretKey}`, "utf8").toString("base64");
-  const response = await fetchImpl(`${auth.baseUrl}${pathname}`, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Basic ${authHeader}`,
-    },
-  });
+  const requestPath = pathname.split("?")[0] ?? pathname;
 
-  if (!response.ok) {
+  for (let attempt = 0; attempt <= LANGFUSE_QUERY_MAX_RETRIES; attempt += 1) {
+    await paceLangfuseQuery(minIntervalMs, sleepImpl);
+    const response = await fetchImpl(`${auth.baseUrl}${pathname}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Basic ${authHeader}`,
+      },
+    });
+
+    if (response.ok) {
+      return (await response.json()) as T;
+    }
+
     const detail = await response.text();
+    const canRetry = response.status === 429 && attempt < LANGFUSE_QUERY_MAX_RETRIES;
+    if (canRetry) {
+      await sleepImpl(langfuseRetryDelayMs(response, detail, attempt + 1));
+      continue;
+    }
+
     throw new LangfuseQueryError(
-      `Langfuse GET ${pathname.split("?")[0]} failed (${response.status}): ${detail.slice(0, 400)}`,
+      `Langfuse GET ${requestPath} failed (${response.status}): ${detail.slice(0, 400)}`,
       response.status,
     );
   }
 
-  return (await response.json()) as T;
+  throw new LangfuseQueryError(`Langfuse GET ${requestPath} failed after retries.`);
+}
+
+export function langfuseRetryDelayMs(response: Response, body: string, attempt: number): number {
+  const headerDelay = parseRetryAfterHeader(response.headers.get("retry-after"));
+  if (headerDelay !== undefined) {
+    return boundRetryDelayMs(headerDelay);
+  }
+
+  const bodyDelay = parseRetryAfterSecondsFromBody(body);
+  if (bodyDelay !== undefined) {
+    return boundRetryDelayMs(bodyDelay);
+  }
+
+  return boundRetryDelayMs(Math.min(LANGFUSE_QUERY_MAX_RETRY_DELAY_MS, 1_000 * 2 ** (attempt - 1)));
+}
+
+export function parseRetryAfterHeader(value: string | null): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.ceil(seconds * 1000);
+  }
+  const dateMs = Date.parse(value);
+  if (Number.isFinite(dateMs)) {
+    return Math.max(0, dateMs - Date.now());
+  }
+  return undefined;
+}
+
+export function parseRetryAfterSecondsFromBody(body: string): number | undefined {
+  try {
+    const parsed = JSON.parse(body) as { details?: { retryAfterSeconds?: unknown } };
+    const seconds = parsed.details?.retryAfterSeconds;
+    if (typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0) {
+      return Math.ceil(seconds * 1000);
+    }
+  } catch {
+    // Fall through when the 429 body is not JSON.
+  }
+  return undefined;
+}
+
+export function resetLangfuseQueryPacingForTests(): void {
+  lastLangfuseQueryAt = 0;
+}
+
+async function paceLangfuseQuery(
+  minIntervalMs: number,
+  sleepImpl: (ms: number) => Promise<void>,
+): Promise<void> {
+  if (minIntervalMs <= 0) {
+    lastLangfuseQueryAt = Date.now();
+    return;
+  }
+  const elapsed = Date.now() - lastLangfuseQueryAt;
+  if (lastLangfuseQueryAt > 0 && elapsed < minIntervalMs) {
+    await sleepImpl(minIntervalMs - elapsed);
+  }
+  lastLangfuseQueryAt = Date.now();
+}
+
+function boundRetryDelayMs(delayMs: number): number {
+  return Math.min(LANGFUSE_QUERY_MAX_RETRY_DELAY_MS, Math.max(0, delayMs));
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function parseScoreRecord(value: unknown): LangfuseScoreRecord | undefined {

@@ -188,7 +188,7 @@ npm run feedback -- --repo fpessoto/gandal-poc-2 --pr 3
 
 ## Human-in-the-loop auto-improve
 
-`npm run auto-improve` reads low-scoring Langfuse signals (`pr_comment_feedback <= 0`, or eval `recall < 1` / `precision < 1`), inspects the related observations, and proposes a small generic update to `.agents/skills/*.md`. The proposal is validated against the Golden Dataset.
+`npm run auto-improve` reads low-scoring Langfuse signals (`pr_comment_feedback <= 0`, or eval `recall < 1` / `precision < 1`), inspects the related observations, and proposes a small generic update to `.agents/skills/*.md`. The proposal is validated against the Golden Dataset. Observation lookups are capped at 10 unique traces per run (`--max-traces`), preferring the most recent `pr_comment_feedback` signals. Langfuse `429` responses are retried with `Retry-After` / `details.retryAfterSeconds` backoff, and public API reads are paced under the 30 requests/minute limit.
 
 Safety guarantee: auto-improve never merges a pull request and never pushes to `main`. The default mode is dry-run. `--open-pr` creates branch `gandalf/auto-improve-<timestamp>`, commits only skill files, and opens a **draft** pull request for human approval.
 
@@ -196,6 +196,7 @@ Safety guarantee: auto-improve never merges a pull request and never pushes to `
 npm run auto-improve -- --dry-run
 npm run auto-improve -- --open-pr
 npm run auto-improve -- --open-pr --run-live-eval
+npm run auto-improve -- --open-pr --max-traces 10
 ```
 
 `.github/workflows/gandalf-auto-improve.yml` is `workflow_dispatch` only. `dry_run` defaults to `true`. A human must trigger the workflow and later review any draft pull request.

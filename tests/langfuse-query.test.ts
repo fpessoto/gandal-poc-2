@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   LANGFUSE_OBSERVATIONS_READ_PATH,
+  LANGFUSE_QUERY_MAX_RETRIES,
+  LANGFUSE_QUERY_MAX_RETRY_DELAY_MS,
   LANGFUSE_SCORES_READ_PATH,
   listLangfuseObservations,
   listLangfuseScores,
+  resetLangfuseQueryPacingForTests,
 } from "../src/observability/langfuse-query.js";
 
 const env = {
@@ -12,7 +15,22 @@ const env = {
   LANGFUSE_BASE_URL: "https://langfuse.example",
 };
 
+const rateLimitedBody = JSON.stringify({
+  message: "Rate limit exceeded",
+  code: "rate_limited",
+  details: {
+    retryAfterSeconds: 47,
+    limit: 30,
+    remaining: 0,
+    resetAt: "2026-12-20T22:23:57.417Z",
+  },
+});
+
 describe("Langfuse Cloud v3/v2 query client", () => {
+  afterEach(() => {
+    resetLangfuseQueryPacingForTests();
+  });
+
   it("reads scores from GET /api/public/v3/scores and never from the deprecated scores path", async () => {
     const fetchImpl = vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
@@ -45,6 +63,7 @@ describe("Langfuse Cloud v3/v2 query client", () => {
       valueMax: 0,
       env,
       fetchImpl: fetchImpl as unknown as typeof fetch,
+      minRequestIntervalMs: 0,
     });
 
     expect(scores).toHaveLength(1);
@@ -83,6 +102,7 @@ describe("Langfuse Cloud v3/v2 query client", () => {
       traceId: "trace-1",
       env,
       fetchImpl: fetchImpl as unknown as typeof fetch,
+      minRequestIntervalMs: 0,
     });
 
     expect(observations).toEqual([
@@ -92,5 +112,85 @@ describe("Langfuse Cloud v3/v2 query client", () => {
         name: "stage:security-and-secrets",
       }),
     ]);
+  });
+
+  it("retries GET /api/public/v3/scores after HTTP 429 using details.retryAfterSeconds", async () => {
+    const sleepImpl = vi.fn(async () => undefined);
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(rateLimitedBody, { status: 429 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [{ id: "score-1", name: "pr_comment_feedback", value: 0, traceId: "trace-1" }],
+            meta: {},
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const scores = await listLangfuseScores({
+      name: "pr_comment_feedback",
+      env,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      sleepImpl,
+      minRequestIntervalMs: 0,
+    });
+
+    expect(scores).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(sleepImpl).toHaveBeenCalledWith(47_000);
+  });
+
+  it("retries GET /api/public/v2/observations after HTTP 429 using the Retry-After header", async () => {
+    const sleepImpl = vi.fn(async () => undefined);
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(rateLimitedBody, {
+          status: 429,
+          headers: { "Retry-After": "12" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [{ id: "obs-1", traceId: "trace-1", name: "stage:security-and-secrets" }],
+            meta: { cursor: null },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const observations = await listLangfuseObservations({
+      traceId: "trace-1",
+      env,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      sleepImpl,
+      minRequestIntervalMs: 0,
+    });
+
+    expect(observations).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(sleepImpl).toHaveBeenCalledWith(12_000);
+  });
+
+  it("bounds 429 retry delay and fails after the retry budget is exhausted", async () => {
+    const sleepImpl = vi.fn(async () => undefined);
+    const fetchImpl = vi.fn(async () => new Response(rateLimitedBody, { status: 429, headers: { "Retry-After": "90" } }));
+
+    await expect(
+      listLangfuseScores({
+        name: "pr_comment_feedback",
+        env,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        sleepImpl,
+        minRequestIntervalMs: 0,
+      }),
+    ).rejects.toThrow(/failed \(429\)/);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(LANGFUSE_QUERY_MAX_RETRIES + 1);
+    expect(sleepImpl).toHaveBeenCalledTimes(LANGFUSE_QUERY_MAX_RETRIES);
+    expect(sleepImpl).toHaveBeenCalledWith(LANGFUSE_QUERY_MAX_RETRY_DELAY_MS);
   });
 });
