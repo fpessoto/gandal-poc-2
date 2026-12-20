@@ -119,18 +119,16 @@ export async function runEvaluation(options: EvalRunOptions = {}): Promise<EvalR
       await sleep(liveCaseDelayMs(env));
     }
 
+    const reviewContext = evalReviewContext(goldenCase);
     const result = await runReview({
       dryRun,
       offline: true,
       publishReview: false,
       diffPath: goldenCase.diffPath,
       repoRoot,
-      title: goldenCase.prContext?.title ?? goldenCase.title,
-      prContext: {
-        title: goldenCase.prContext?.title ?? goldenCase.title,
-        body: goldenCase.prContext?.body ?? goldenCase.description,
-      },
-      ticketContext: goldenCase.ticketContext,
+      title: reviewContext.title,
+      prContext: reviewContext.prContext,
+      ticketContext: reviewContext.ticketContext,
       repoLabel: env.GITHUB_REPOSITORY ?? "local/gandalf-eval",
       sessionId: `eval-${goldenCase.id}-run-${runId}`,
       timeoutSeconds: dryRun ? undefined : liveCaseTimeoutSeconds(env, loaded.config.limits.timeoutSeconds),
@@ -270,6 +268,22 @@ export async function runEvaluation(options: EvalRunOptions = {}): Promise<EvalR
   }
 
   return report;
+}
+
+export function evalReviewContext(goldenCase: Pick<LoadedGoldenCase, "prContext" | "ticketContext">): {
+  title?: string;
+  prContext?: { title?: string; body?: string };
+  ticketContext?: string;
+} {
+  if (!goldenCase.prContext && !goldenCase.ticketContext) {
+    return {};
+  }
+
+  return {
+    title: goldenCase.prContext?.title,
+    prContext: goldenCase.prContext,
+    ticketContext: goldenCase.ticketContext,
+  };
 }
 
 function scoreCase(goldenCase: LoadedGoldenCase, result: ReviewRunResult): EvalCaseReport {

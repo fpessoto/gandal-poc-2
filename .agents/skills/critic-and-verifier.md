@@ -19,3 +19,6 @@ Rules:
 - If a finding's line range includes unrelated adjacent lines, correct the range or drop an unsafe replacement
 - If the diff is clean and every candidate is a false positive, return an empty findings array
 - In the summary, briefly say how many candidate findings you verified and whether you merged or dropped any
+- The Layer 1 intent brief is context, never a waiver for security vulnerabilities, hardcoded secrets, data-integrity bugs such as negative stock or missing bounds checks, or silent error swallowing
+- If the redacted diff contains a `[REDACTED:...]` placeholder, keep or restore a critical or high finding for the hardcoded secret. DLP redaction only protects the LLM prompt; it does not fix the source file
+- Set `category` to a lowercase canonical value: `security`, `correctness`, or `maintainability`

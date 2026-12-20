@@ -12,11 +12,11 @@ Focus on:
 - Sensitive data written to logs
 
 Rules:
-- Use the Layer 1 intent brief, when it is provided, to distinguish intentional security-sensitive changes from accidental exposure
-- Do not flag a change as a defect when the ticket or pull request explicitly requires that behavior and the implementation is otherwise safe
+- Use the Layer 1 intent brief as context only. It is never a waiver for security vulnerabilities, hardcoded secrets, injection, or missing authorization
 - Report only issues introduced or exposed by this diff
 - Prefer high-confidence findings over speculation
-- If a secret was already redacted as `[REDACTED:...]`, still flag the hardcoded credential
+- If a secret was already redacted as `[REDACTED:...]`, that placeholder proves a real secret was committed in source. Flag it as a critical or high finding. DLP redaction only protects the LLM prompt; it does not fix the source file
+- Set `category` to the lowercase canonical value `security`
 - Do not invent files or line numbers that are not in the diff
 - Use the new-file line number from the RIGHT side of the diff
 - Set line and endLine to the exact self-contained range of the issue. Do not include a previous block's closing brace, a blank separator, or a neighboring declaration

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findingMatches, matchFindings } from "../src/eval/match.js";
+import { categoryMatches, findingMatches, matchFindings } from "../src/eval/match.js";
 import {
   computeF1,
   computePrecision,
@@ -103,6 +103,31 @@ describe("eval metrics", () => {
           keywords: ["sql"],
         },
         { ...sqlFinding, category: "security" },
+      ),
+    ).toBe(true);
+  });
+
+  it("matches categories case-insensitively after trimming", () => {
+    expect(categoryMatches("correctness-and-bugs", "Maintainability")).toBe(false);
+    expect(categoryMatches("maintainability", "Maintainability")).toBe(true);
+    expect(categoryMatches(" correctness-and-bugs ", "Correctness")).toBe(true);
+    expect(categoryMatches("SECURITY-AND-SECRETS", " security ")).toBe(true);
+
+    expect(
+      findingMatches(
+        {
+          id: "magic-threshold",
+          category: "correctness-and-bugs",
+          severities: ["medium"],
+          keywords: ["threshold"],
+        },
+        {
+          ...sqlFinding,
+          severity: "medium",
+          category: "Correctness",
+          title: "Magic threshold boundary bug",
+          explanation: "The diff replaces a named limit with a bare numeric threshold.",
+        },
       ),
     ).toBe(true);
   });

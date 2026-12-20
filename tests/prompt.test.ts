@@ -1,5 +1,9 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSystemPrompt } from "../src/review/prompt.js";
+
+const repoRoot = path.resolve(import.meta.dirname, "..");
 
 describe("review prompt builder", () => {
   it("asks the model for English, human-friendly findings with impact and a fix", () => {
@@ -22,5 +26,38 @@ describe("review prompt builder", () => {
     expect(prompt).toContain("replaces that range verbatim");
     expect(prompt).toContain("closing brace of a previous function");
     expect(prompt).toContain("illustrative snippet");
+    expect(prompt).toContain("never a waiver");
+    expect(prompt).toContain("[REDACTED:...]");
+    expect(prompt).toContain("lowercase canonical value");
+  });
+
+  it("keeps Layer 1 from laundering bugs into acceptance criteria", () => {
+    const prompt = buildSystemPrompt({
+      id: "context-and-intent",
+      path: "skills/context-and-intent.md",
+      role: "context",
+      content: "Read the pull request title and body.",
+    });
+
+    expect(prompt).toContain("Never rationalize a bug");
+    expect(prompt).toContain("Do not invent acceptance criteria from the diff");
+  });
+
+  it("loads skill rules that keep intent from waiving secrets and DLP placeholders", async () => {
+    const context = await readFile(path.join(repoRoot, ".agents/skills/context-and-intent.md"), "utf8");
+    const security = await readFile(path.join(repoRoot, ".agents/skills/security-and-secrets.md"), "utf8");
+    const correctness = await readFile(path.join(repoRoot, ".agents/skills/correctness-and-bugs.md"), "utf8");
+    const critic = await readFile(path.join(repoRoot, ".agents/skills/critic-and-verifier.md"), "utf8");
+
+    expect(context).toMatch(/never rationalize a bug/i);
+    expect(context).toMatch(/do not invent acceptance criteria from the diff/i);
+    expect(security).toContain("[REDACTED:...]");
+    expect(security).toMatch(/never a waiver/i);
+    expect(security).toContain("`security`");
+    expect(correctness).toMatch(/never a waiver/i);
+    expect(correctness).toContain("`correctness`");
+    expect(critic).toContain("[REDACTED:...]");
+    expect(critic).toMatch(/never a waiver/i);
+    expect(critic).toContain("`security`");
   });
 });
