@@ -1,0 +1,72 @@
+name: Gandalf human-in-the-loop auto-improve
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print a proposal without writing files or opening a pull request
+        required: false
+        type: boolean
+        default: true
+      min_feedback_count:
+        description: Minimum number of low-scoring signals required before proposing a skill change
+        required: false
+        type: string
+        default: "1"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-improve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Propose skill improvements
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
+          LANGFUSE_PROJECT_ID: ${{ secrets.LANGFUSE_PROJECT_ID }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+          MIN_FEEDBACK_COUNT: ${{ github.event.inputs.min_feedback_count }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          MIN_COUNT="${MIN_FEEDBACK_COUNT:-1}"
+          if [ "${DRY_RUN}" != "false" ]; then
+            echo "Running auto-improve in dry-run mode. No branch, commit, or pull request will be created."
+            npm run auto-improve --silent -- --dry-run --min-feedback-count "${MIN_COUNT}" | tee auto-improve-report.md
+          else
+            if [ -z "${LANGFUSE_PUBLIC_KEY}" ] || [ -z "${LANGFUSE_SECRET_KEY}" ]; then
+              echo "Langfuse secrets are required for live auto-improve."
+              exit 1
+            fi
+            if [ -z "${GEMINI_API_KEY}" ]; then
+              echo "GEMINI_API_KEY is required for live auto-improve proposals."
+              exit 1
+            fi
+            git config user.name "gandalf-auto-improve"
+            git config user.email "gandalf-auto-improve@users.noreply.github.com"
+            npm run auto-improve --silent -- --open-pr --min-feedback-count "${MIN_COUNT}" | tee auto-improve-report.md
+          fi
+          cat auto-improve-report.md >> "$GITHUB_STEP_SUMMARY"

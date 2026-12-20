@@ -1,0 +1,56 @@
+name: Gandalf online PR feedback
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Optional pull request number. When omitted, recent pull requests are scanned.
+        required: false
+        type: string
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  feedback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Collect PR feedback into Langfuse
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
+          PR_NUMBER: ${{ github.event.inputs.pr_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set -o pipefail
+          if [ -z "${LANGFUSE_PUBLIC_KEY}" ] || [ -z "${LANGFUSE_SECRET_KEY}" ]; then
+            echo "Langfuse secrets are absent; skipping online feedback collection."
+            echo "Langfuse secrets are absent; skipping online feedback collection." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -n "${PR_NUMBER}" ]; then
+            npm run feedback --silent -- --repo "${GITHUB_REPOSITORY}" --pr "${PR_NUMBER}" | tee feedback-report.md
+          else
+            npm run feedback --silent -- --repo "${GITHUB_REPOSITORY}" | tee feedback-report.md
+          fi
+          cat feedback-report.md >> "$GITHUB_STEP_SUMMARY"

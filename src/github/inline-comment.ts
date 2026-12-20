@@ -1,5 +1,6 @@
 import type { Finding, Severity } from "../llm/schema.js";
 import type { CommentAnchor } from "./diff.js";
+import { renderGandalfMeta, type GandalfMeta } from "./meta.js";
 import {
   evaluateSuggestionSafety,
   isSafeReplacement,
@@ -10,13 +11,23 @@ export const FINDING_MARKER = "<!-- gandalf-finding:v1 -->";
 
 export { isSafeReplacement };
 
+export interface InlineCommentOptions extends SuggestionSafetyOptions {
+  meta?: GandalfMeta;
+}
+
 export function renderInlineComment(
   finding: Finding,
   anchor?: CommentAnchor,
-  options: SuggestionSafetyOptions = {},
+  options: InlineCommentOptions = {},
 ): string {
+  const metaMarker = renderGandalfMeta({
+    traceId: options.meta?.traceId,
+    stage: options.meta?.stage ?? finding.category,
+    category: options.meta?.category ?? finding.category,
+  });
   const lines = [
     FINDING_MARKER,
+    ...(metaMarker ? [metaMarker] : []),
     `**${severityBadge(finding.severity)}** · \`${finding.category}\``,
     "",
     `**${finding.title}**`,

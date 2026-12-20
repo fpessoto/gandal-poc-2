@@ -1,6 +1,7 @@
 import type { Finding, ReviewOutput, Severity, Verdict } from "../llm/schema.js";
 import { countBySeverity } from "../review/consolidate.js";
 import { renderInlineComment } from "./inline-comment.js";
+import { extractTraceId, renderGandalfMeta } from "./meta.js";
 
 export const COMMENT_MARKER = "<!-- gandalf-review:v1 -->";
 
@@ -22,6 +23,7 @@ export interface CommentContext {
   dryRun: boolean;
   sessionUrl?: string;
   traceUrl?: string;
+  traceId?: string;
   actionsRunUrl?: string;
   actionsRunId?: string;
   stages?: StageStatus[];
@@ -43,9 +45,15 @@ export function renderReviewComment(context: CommentContext): string {
   const sessionCell = context.sessionUrl
     ? `[${context.sessionId}](${context.sessionUrl})`
     : `\`${context.sessionId}\``;
+  const traceId = context.traceId?.trim() || (context.traceUrl ? extractTraceId(context.traceUrl) : undefined);
+  const metaMarker = renderGandalfMeta({
+    traceId,
+    stage: "review",
+  });
 
   const lines: string[] = [
     COMMENT_MARKER,
+    ...(metaMarker ? [metaMarker] : []),
     "## Gandalf 2.0 — Code Review",
     "",
     `**Verdict:** ${verdictLabel(context.review.verdict)}`,
@@ -127,7 +135,15 @@ export function renderReviewComment(context: CommentContext): string {
       lines.push(`#### ${severityLabel(severity)} (${items.length})`);
       lines.push("");
       for (const finding of items) {
-        lines.push(renderInlineComment(finding).trim());
+        lines.push(
+          renderInlineComment(finding, undefined, {
+            meta: {
+              traceId,
+              stage: finding.category,
+              category: finding.category,
+            },
+          }).trim(),
+        );
         lines.push("");
       }
     }
