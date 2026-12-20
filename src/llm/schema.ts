@@ -56,13 +56,29 @@ export const REVIEW_JSON_SCHEMA = {
           },
           category: { type: "string" },
           file: { type: "string" },
-          line: { type: "integer" },
-          endLine: { type: "integer" },
+          line: {
+            type: "integer",
+            description:
+              "First RIGHT-side line of the finding. The range line through endLine must cover only the targeted code.",
+          },
+          endLine: {
+            type: "integer",
+            description:
+              "Last RIGHT-side line of a multi-line finding. Do not include a previous block's closing brace, a blank separator, or a neighboring declaration.",
+          },
           title: { type: "string" },
           explanation: { type: "string" },
           impact: { type: "string" },
-          suggestion: { type: "string" },
-          replacement: { type: "string" },
+          suggestion: {
+            type: "string",
+            description:
+              "Practical fix. Include an illustrative fenced snippet when a code change would help. This text is not applied as a GitHub suggestion.",
+          },
+          replacement: {
+            type: "string",
+            description:
+              "Exact source that GitHub would apply as a clickable suggestion, replacing line through endLine verbatim. Emit only for a self-contained replacement; otherwise omit it.",
+          },
         },
       },
     },

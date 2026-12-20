@@ -1,6 +1,7 @@
 import type { Finding, ReviewOutput } from "../llm/schema.js";
 import { parseUnifiedDiff, resolveCommentAnchor, type CommentAnchor } from "./diff.js";
 import { renderInlineComment } from "./inline-comment.js";
+import { commentRangesOverlap, snapAnchorBlankSeparators } from "./suggestion-safety.js";
 
 export interface ReviewCommentPayload {
   path: string;
@@ -30,25 +31,43 @@ export function prepareReviewComments(
   const comments: ReviewCommentPayload[] = [];
   const inlineFindings: Finding[] = [];
   const fallbackFindings: Finding[] = [];
+  const anchored: Array<{ finding: Finding; anchor: CommentAnchor }> = [];
 
   for (const finding of review.findings) {
-    const anchor = resolveCommentAnchor(diff, finding);
-    if (!anchor) {
+    const resolved = resolveCommentAnchor(diff, finding);
+    if (!resolved) {
       fallbackFindings.push(finding);
       continue;
     }
 
-    comments.push(toCommentPayload(finding, anchor));
+    const anchor = finding.replacement
+      ? snapAnchorBlankSeparators(resolved, finding.replacement)
+      : resolved;
+    anchored.push({ finding, anchor });
     inlineFindings.push(finding);
+  }
+
+  const overlapping = overlappingAnchorIndexes(anchored.map((item) => item.anchor));
+
+  for (const [index, item] of anchored.entries()) {
+    comments.push(
+      toCommentPayload(item.finding, item.anchor, {
+        overlapsOtherComment: overlapping.has(index),
+      }),
+    );
   }
 
   return { comments, inlineFindings, fallbackFindings };
 }
 
-export function toCommentPayload(finding: Finding, anchor: CommentAnchor): ReviewCommentPayload {
+export function toCommentPayload(
+  finding: Finding,
+  anchor: CommentAnchor,
+  options: { overlapsOtherComment?: boolean } = {},
+): ReviewCommentPayload {
   const payload: ReviewCommentPayload = {
     path: anchor.path,
-    body: renderInlineComment(finding, anchor),
+    body: renderInlineComment(finding, anchor, options),
     line: anchor.line,
     side: "RIGHT",
   };
@@ -59,4 +78,25 @@ export function toCommentPayload(finding: Finding, anchor: CommentAnchor): Revie
   }
 
   return payload;
+}
+
+function overlappingAnchorIndexes(anchors: CommentAnchor[]): Set<number> {
+  const overlapping = new Set<number>();
+  for (let i = 0; i < anchors.length; i += 1) {
+    const left = anchors[i];
+    if (!left) {
+      continue;
+    }
+    for (let j = i + 1; j < anchors.length; j += 1) {
+      const right = anchors[j];
+      if (!right) {
+        continue;
+      }
+      if (commentRangesOverlap(left, right)) {
+        overlapping.add(i);
+        overlapping.add(j);
+      }
+    }
+  }
+  return overlapping;
 }

@@ -27,6 +27,15 @@ describe("gandalf.yaml validation and hashes", () => {
     expect(first.skillVersion).toBe(second.skillVersion);
     expect(first.configHash).toBe(computeConfigHash(first.config, first.skills));
     expect(first.skillVersion).toBe(computeSkillVersion(first.skills));
+
+    const correctness = first.skills.find((skill) => skill.id === "correctness-and-bugs");
+    expect(correctness?.content).toMatch(/state invariants/i);
+    expect(correctness?.content).toMatch(/underflow/i);
+    expect(correctness?.content).toMatch(/in-place mutation/i);
+    expect(correctness?.content).toMatch(/magic thresholds/i);
+    expect(correctness?.content).toMatch(/silent error swallowing/i);
+    expect(correctness?.content).toMatch(/boundary conditions/i);
+    expect(correctness?.content).not.toMatch(/inventory\.ts|adjustStock|applyBulkDiscount/);
   });
 
   it("overrides the model from GANDALF_MODEL", async () => {

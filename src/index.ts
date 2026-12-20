@@ -8,6 +8,11 @@ export { renderReviewComment } from "./github/comment.js";
 export { parseUnifiedDiff, resolveCommentAnchor } from "./github/diff.js";
 export { prepareReviewComments } from "./github/prepare-review.js";
 export { renderInlineComment, isSafeReplacement } from "./github/inline-comment.js";
+export {
+  evaluateSuggestionSafety,
+  snapAnchorBlankSeparators,
+  commentRangesOverlap,
+} from "./github/suggestion-safety.js";
 export { runReview } from "./review/pipeline.js";
 export { parseCliArgs } from "./cli.js";
 export {
