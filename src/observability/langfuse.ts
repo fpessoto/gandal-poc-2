@@ -25,6 +25,7 @@ export interface GenerationSpanInput {
 export interface SessionTracer {
   readonly enabled: boolean;
   readonly sessionId: string;
+  readonly traceId?: string;
   recordGeneration(span: GenerationSpanInput): void;
   recordEvent(name: string, metadata?: Record<string, string | number | boolean>): void;
   setOutput(output: string): void;
@@ -69,6 +70,7 @@ export function createSessionTracer(options: {
 class NoopTracer implements SessionTracer {
   readonly enabled = false;
   readonly sessionId: string;
+  readonly traceId = undefined;
 
   constructor(sessionId: string) {
     this.sessionId = sessionId;
@@ -83,12 +85,12 @@ class NoopTracer implements SessionTracer {
 class LangfuseOtlpTracer implements SessionTracer {
   readonly enabled = true;
   readonly sessionId: string;
+  readonly traceId: string;
   private readonly tags: TraceTags;
   private readonly publicKey: string;
   private readonly secretKey: string;
   private readonly endpoint: string;
   private readonly fetchImpl: typeof fetch;
-  private readonly traceId: string;
   private readonly rootSpanId: string;
   private readonly startedAt: number;
   private readonly spans: PendingSpan[] = [];

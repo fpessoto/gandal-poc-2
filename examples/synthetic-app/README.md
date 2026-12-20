@@ -1,13 +1,13 @@
 # Synthetic app
 
-Código 100% sintético para o PoC do Gandalf 2.0.
+Fully synthetic code for the Gandalf 2.0 PoC.
 
-- `src/inventory.ts` — módulo base limpo
-- `diffs/security.diff` — segredo hardcoded + SQL concatenado
-- `diffs/logic.diff` — condição de estoque invertida
-- `diffs/style.diff` — nomes `tmp` / `data1`
+- `src/inventory.ts` — clean base module
+- `diffs/security.diff` — hardcoded secret + concatenated SQL
+- `diffs/logic.diff` — inverted stock condition
+- `diffs/style.diff` — `tmp` / `data1` names
 
-Use com:
+Use with:
 
 ```bash
 npm run gandalf -- --dry-run --diff examples/synthetic-app/diffs/security.diff

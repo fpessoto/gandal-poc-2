@@ -12,6 +12,7 @@ import { createLlmGateway } from "../llm/gateway.js";
 import { parseReviewOutput } from "../llm/schema.js";
 import type { LlmAdapter, LlmUsage } from "../llm/types.js";
 import { createSessionTracer, type SessionTracer } from "../observability/langfuse.js";
+import { resolveReviewLinks } from "../observability/links.js";
 import { consolidateReviews } from "./consolidate.js";
 import { buildSystemPrompt, buildUserPrompt } from "./prompt.js";
 
@@ -173,6 +174,13 @@ async function executeReview(input: {
   }
 
   const review = consolidateReviews(stageOutputs);
+  const links = await resolveReviewLinks({
+    env,
+    sessionId,
+    traceId: tracer.traceId,
+    fetchImpl: options.fetchImpl,
+    allowNetwork: !dryRun,
+  });
   const comment = renderReviewComment({
     review,
     model: loaded.config.model,
@@ -183,6 +191,10 @@ async function executeReview(input: {
     redactionCount: redaction.redactionCount,
     truncated: budgeted.truncated,
     dryRun,
+    sessionUrl: links.sessionUrl,
+    traceUrl: links.traceUrl,
+    actionsRunUrl: links.actionsRunUrl,
+    actionsRunId: links.actionsRunId,
   });
 
   tracer.setOutput(comment);

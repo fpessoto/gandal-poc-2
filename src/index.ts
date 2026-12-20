@@ -7,3 +7,10 @@ export { parseReviewOutput } from "./llm/schema.js";
 export { renderReviewComment } from "./github/comment.js";
 export { runReview } from "./review/pipeline.js";
 export { parseCliArgs } from "./cli.js";
+export {
+  resolveLangfuseProjectId,
+  resolveReviewLinks,
+  langfuseSessionUrl,
+  langfuseTraceUrl,
+  githubActionsRunUrl,
+} from "./observability/links.js";
