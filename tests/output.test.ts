@@ -14,15 +14,21 @@ describe("structured review output parsing", () => {
           line: 8,
           title: "Inverted stock check",
           explanation: "Availability returns true when quantity is zero.",
-          suggestion: "Use item.quantity >= requested.",
+          impact: "Orders can reserve items that are not actually in stock.",
+          suggestion:
+            "Use item.quantity >= requested.\n\n```ts\nreturn requested > 0 && item.quantity >= requested;\n```",
         },
       ],
     };
 
     expect(parseReviewOutput(JSON.stringify(payload)).findings).toHaveLength(1);
+    expect(parseReviewOutput(JSON.stringify(payload)).findings[0]?.suggestion).toContain("```ts");
     expect(parseReviewOutput("```json\n" + JSON.stringify(payload) + "\n```").verdict).toBe(
       "request_changes",
     );
+    expect(
+      parseReviewOutput("```json\n" + JSON.stringify(payload) + "\n```").findings[0]?.suggestion,
+    ).toContain("item.quantity >= requested");
   });
 
   it("rejects output that does not match the schema", () => {

@@ -37,8 +37,11 @@ function buildMockReview(prompt: string): ReviewOutput {
       line: firstAddedLine(prompt) ?? 1,
       title: "Hardcoded credential detected",
       explanation:
-        "The diff introduces a credential-like value. Guardrails redacted secrets before this review.",
-      suggestion: "Move secrets to environment variables or a secret manager and rotate the leaked value.",
+        "This diff adds a credential-like value directly in source. Gandalf redacted secret-looking strings before the review, which is a strong signal that a live key was committed.",
+      impact:
+        "Anyone who can read the repository, a fork, or CI logs could reuse that credential. If it is a real key, it should be treated as leaked even after the line is deleted.",
+      suggestion:
+        "Move the secret to an environment variable or a secret manager, then rotate the exposed value.\n\n```ts\nconst apiKey = process.env.INVENTORY_API_KEY;\nif (!apiKey) {\n  throw new Error(\"INVENTORY_API_KEY is required\");\n}\n```",
     });
   }
 
@@ -49,8 +52,12 @@ function buildMockReview(prompt: string): ReviewOutput {
       file,
       line: firstAddedLine(prompt) ?? 1,
       title: "Possible SQL injection",
-      explanation: "The diff concatenates untrusted input into a SQL statement.",
-      suggestion: "Use parameterized queries or a query builder.",
+      explanation:
+        "The new query interpolates `item.sku` into a SQL string instead of binding it as a parameter.",
+      impact:
+        "A crafted SKU could change the meaning of the query, leak inventory rows, or modify data if this string is ever executed against a real database.",
+      suggestion:
+        "Use a parameterized query or a query builder so untrusted input cannot become SQL.\n\n```ts\nconst query = \"SELECT * FROM inventory WHERE sku = ?\";\nawait db.query(query, [item.sku]);\n```",
     });
   }
 
@@ -61,8 +68,12 @@ function buildMockReview(prompt: string): ReviewOutput {
       file,
       line: firstAddedLine(prompt) ?? 1,
       title: "Suspicious availability check",
-      explanation: "The diff appears to invert or mishandle an availability/quantity condition.",
-      suggestion: "Re-check the boolean condition against the intended business rule and add a unit test.",
+      explanation:
+        "The updated condition looks inverted or incomplete compared with the intended stock check.",
+      impact:
+        "Callers could reserve items that are out of stock, or reject orders that should succeed, which would corrupt inventory counts.",
+      suggestion:
+        "Keep the original rule that a request is valid only when it is positive and does not exceed on-hand quantity, then add a unit test for the zero-stock case.\n\n```ts\nreturn requested > 0 && item.quantity >= requested;\n```",
     });
   }
 
@@ -73,8 +84,12 @@ function buildMockReview(prompt: string): ReviewOutput {
       file,
       line: firstAddedLine(prompt) ?? 1,
       title: "Unclear identifier",
-      explanation: "The diff introduces a placeholder name that does not describe intent.",
-      suggestion: "Rename the identifier to reflect the domain concept.",
+      explanation:
+        "The diff introduces a placeholder name that does not describe the value's role in inventory logic.",
+      impact:
+        "The next engineer has to reconstruct intent from surrounding code, which makes later bug fixes slower and riskier.",
+      suggestion:
+        "Rename the identifier to the domain concept it stores, such as `availableQuantity` or `matchingItem`.",
     });
   }
 
@@ -88,9 +103,8 @@ function buildMockReview(prompt: string): ReviewOutput {
   return {
     summary:
       findings.length === 0
-        ? "Dry-run mock review found no blocking issues in the supplied diff."
-        : `Dry-run mock review found ${findings.length} issue(s) in the supplied diff.`,
-
+        ? "This dry-run reviewed the supplied synthetic diff for security, correctness, and maintainability. Gandalf did not find blocking issues in the mocked review."
+        : `This dry-run reviewed the supplied synthetic diff for security, correctness, and maintainability. Gandalf found ${findings.length} issue(s) that are explained below with impact and a suggested fix.`,
     verdict,
     findings,
   };

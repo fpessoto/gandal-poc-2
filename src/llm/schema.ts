@@ -10,6 +10,7 @@ export const findingSchema = z.object({
   line: z.number().int().nonnegative(),
   title: z.string().min(1),
   explanation: z.string().min(1),
+  impact: z.string().min(1),
   suggestion: z.string().min(1),
 });
 
@@ -43,6 +44,7 @@ export const REVIEW_JSON_SCHEMA = {
           "line",
           "title",
           "explanation",
+          "impact",
           "suggestion",
         ],
         properties: {
@@ -55,6 +57,7 @@ export const REVIEW_JSON_SCHEMA = {
           line: { type: "integer" },
           title: { type: "string" },
           explanation: { type: "string" },
+          impact: { type: "string" },
           suggestion: { type: "string" },
         },
       },
@@ -64,14 +67,41 @@ export const REVIEW_JSON_SCHEMA = {
 
 export function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = (fenced?.[1] ?? trimmed).trim();
+  const direct = tryParseJsonObject(trimmed);
+  if (direct !== undefined) {
+    return direct;
+  }
+
+  const unfenced = unwrapOuterFence(trimmed);
+  const parsed = tryParseJsonObject(unfenced);
+  if (parsed !== undefined) {
+    return parsed;
+  }
+
+  throw new Error("Model output did not contain a JSON object.");
+}
+
+function unwrapOuterFence(raw: string): string {
+  if (!raw.startsWith("```")) {
+    return raw;
+  }
+  const withoutOpen = raw.replace(/^```(?:json)?\s*/i, "");
+  const closing = withoutOpen.lastIndexOf("```");
+  return (closing >= 0 ? withoutOpen.slice(0, closing) : withoutOpen).trim();
+}
+
+function tryParseJsonObject(candidate: string): unknown | undefined {
   const start = candidate.indexOf("{");
   const end = candidate.lastIndexOf("}");
   if (start === -1 || end === -1 || end <= start) {
-    throw new Error("Model output did not contain a JSON object.");
+    return undefined;
   }
-  return JSON.parse(candidate.slice(start, end + 1)) as unknown;
+
+  try {
+    return JSON.parse(candidate.slice(start, end + 1)) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 export function parseReviewOutput(raw: string): ReviewOutput {
