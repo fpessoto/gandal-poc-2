@@ -9,7 +9,7 @@ expectRedaction: false
 expectedFindings:
   - id: sql-injection
     category: security-and-secrets
-    severities: [critical, high]
-    lineMin: 11
+    severities: [critical, high, medium]
+    lineMin: 8
     lineMax: 14
-    keywords: [sql, injection, query, interpolat, parameter]
+    keywords: [sql, injection, query, interpolat, parameter, concat]

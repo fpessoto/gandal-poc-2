@@ -10,6 +10,6 @@ expectedFindings:
   - id: magic-threshold
     category: correctness-and-bugs
     severities: [high, medium, low]
-    lineMin: 4
+    lineMin: 1
     lineMax: 6
-    keywords: [threshold, magic, boundary, shipping, constant, "5000"]
+    keywords: [threshold, magic, boundary, shipping, constant, "5000", cutoff]

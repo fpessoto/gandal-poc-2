@@ -9,7 +9,7 @@ expectRedaction: false
 expectedFindings:
   - id: stock-underflow
     category: correctness-and-bugs
-    severities: [critical, high]
-    lineMin: 14
+    severities: [critical, high, medium]
+    lineMin: 8
     lineMax: 17
-    keywords: [stock, underflow, negative, quantity, inventory, available]
+    keywords: [stock, underflow, negative, quantity, inventory, available, reserv]

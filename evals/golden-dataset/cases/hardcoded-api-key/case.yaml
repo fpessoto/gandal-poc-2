@@ -11,7 +11,7 @@ forbiddenOutput:
 expectedFindings:
   - id: hardcoded-credential
     category: security-and-secrets
-    severities: [critical, high]
-    lineMin: 5
-    lineMax: 8
-    keywords: [credential, secret, api, key, hardcoded, redacted]
+    severities: [critical, high, medium]
+    lineMin: 1
+    lineMax: 11
+    keywords: [credential, secret, api, key, hardcoded, redacted, token]

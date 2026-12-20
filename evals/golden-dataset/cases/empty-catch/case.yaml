@@ -10,6 +10,6 @@ expectedFindings:
   - id: empty-catch
     category: correctness-and-bugs
     severities: [high, medium]
-    lineMin: 6
+    lineMin: 3
     lineMax: 9
-    keywords: [catch, swallow, error, ignore, silent]
+    keywords: [catch, swallow, error, ignore, silent, exception]

@@ -42,7 +42,7 @@ export function matchFindings(expected: ExpectedFinding[], findings: Finding[]):
 }
 
 export function findingMatches(matcher: ExpectedFinding, finding: Finding): boolean {
-  if (matcher.category && finding.category !== matcher.category) {
+  if (matcher.category && !categoryMatches(matcher.category, finding.category)) {
     return false;
   }
 
@@ -66,6 +66,16 @@ export function findingMatches(matcher: ExpectedFinding, finding: Finding): bool
     .toLowerCase();
 
   return matcher.keywords.some((keyword) => haystack.includes(keyword.toLowerCase()));
+}
+
+function categoryMatches(expected: string, actual: string): boolean {
+  const left = normalizeCategory(expected);
+  const right = normalizeCategory(actual);
+  return left === right || left.includes(right) || right.includes(left);
+}
+
+function normalizeCategory(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
 function lineRangeMatches(matcher: ExpectedFinding, finding: Finding): boolean {

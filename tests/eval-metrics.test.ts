@@ -91,6 +91,20 @@ describe("eval metrics", () => {
       [sqlFinding],
     );
     expect(matched.matchedFindings).toBe(1);
+
+    expect(
+      findingMatches(
+        {
+          id: "sql-injection",
+          category: "security-and-secrets",
+          severities: ["high"],
+          lineMin: 9,
+          lineMax: 10,
+          keywords: ["sql"],
+        },
+        { ...sqlFinding, category: "security" },
+      ),
+    ).toBe(true);
   });
 
   it("scores unsafe replacements below 1.0", () => {
