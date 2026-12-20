@@ -59,6 +59,30 @@ Guardrails applied **outside the prompt**:
 
 Each review creates **1 session = 1 trace** in Langfuse, tagged with `session_id`, `model`, `provider`, `config_hash`, `skill_version`, `repo`, and `pr_number`. The pull request comment links to the Langfuse session, the root trace, and the GitHub Actions run when those URLs can be resolved.
 
+## Cloud Agent observability
+
+Cursor Cloud Agents can send one Langfuse trace per agent turn: prompts, model generations, token and context usage, tool calls, skills, and subagents. Follow the [Langfuse Cursor integration guide](https://langfuse.com/integrations/developer-tools/cursor).
+
+Hosted Cloud Agents do not read `~/.cursor`, so this repository versions the plugin hooks in [`.cursor/hooks.json`](.cursor/hooks.json). `@langfuse/cursor-observability-plugin` is currently unpublished on the public npm registry, so the official bundled `0.1.0` runtime from [langfuse/cursor-observability-plugin](https://github.com/langfuse/cursor-observability-plugin) is vendored at `vendor/cursor-observability-plugin` and installed as a `file:` devDependency. Each hook runs `node ./vendor/cursor-observability-plugin/dist/index.mjs` from the project root, which works in Cloud Agents without a global install. The plugin needs Node.js 22 or newer.
+
+Cloud Agent capture notes:
+
+- Project hooks start only after the agent has a writable workspace. Early read-only turns are not traced.
+- `sessionStart`, `sessionEnd`, `beforeMCPExecution`, and `afterMCPExecution` do not fire in hosted Cloud Agents. They stay registered so the same file also works in the Cursor IDE, CLI, and self-hosted workers.
+- The remaining lifecycle hooks still capture models, token and context usage (`stop` / `preCompact`), skills (`beforeReadFile` and related tool calls), tool calls, and subagents.
+
+Enable tracing with Cloud Agent secrets. Never commit keys or `.cursor/langfuse.json`.
+
+1. Create a Langfuse Cloud project in the EU region and copy the API keys.
+2. In the Cursor Cloud Agents dashboard, add these secrets:
+   - `LANGFUSE_PUBLIC_KEY`
+   - `LANGFUSE_SECRET_KEY`
+   - `LANGFUSE_BASE_URL=https://cloud.langfuse.com` (EU region)
+3. Start a new Cloud Agent on this repository. Tracing stays off until all three values are present.
+4. In Langfuse, search for traces named `Cursor Turn`.
+
+Local IDE or CLI tracing can use the same environment variables, or `~/.cursor/langfuse.json`. Do not commit that file.
+
 ## Test with a synthetic PR
 
 The `examples/synthetic-app/` directory is fully synthetic.

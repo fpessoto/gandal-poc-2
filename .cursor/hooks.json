@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "sessionEnd": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 60 }],
+    "beforeSubmitPrompt": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 60 }],
+    "preToolUse": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "postToolUse": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "postToolUseFailure": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "subagentStart": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "subagentStop": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "beforeShellExecution": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "afterShellExecution": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "beforeMCPExecution": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "afterMCPExecution": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "beforeReadFile": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "afterFileEdit": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "afterAgentResponse": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "afterAgentThought": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "preCompact": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 10 }],
+    "stop": [{ "command": "node ./vendor/cursor-observability-plugin/dist/index.mjs", "timeout": 60 }]
+  }
+}
