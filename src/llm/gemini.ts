@@ -1,4 +1,5 @@
 import { LlmError } from "../errors.js";
+import { fetchWithRetry } from "./retry.js";
 import { REVIEW_JSON_SCHEMA } from "./schema.js";
 import type { LlmAdapter, LlmRequest, LlmResponse } from "./types.js";
 
@@ -35,7 +36,7 @@ export class GeminiAdapter implements LlmAdapter {
     const started = Date.now();
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(request.model)}:generateContent`;
 
-    const response = await this.fetchImpl(url, {
+    const response = await fetchWithRetry(this.fetchImpl, url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
