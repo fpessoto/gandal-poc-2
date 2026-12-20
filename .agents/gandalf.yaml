@@ -5,15 +5,24 @@ model: gemini-3.5-flash-lite
 limits:
   maxDiffChars: 80000
   maxFiles: 40
-  timeoutSeconds: 120
+  timeoutSeconds: 180
   maxCostUsd: 0.05
 guardrails:
   redactSecrets: true
   allowedMcps: []
 stages:
+  - id: context-and-intent
+    role: context
+    skill: skills/context-and-intent.md
   - id: security-and-secrets
+    role: specialist
     skill: skills/security-and-secrets.md
   - id: correctness-and-bugs
+    role: specialist
     skill: skills/correctness-and-bugs.md
   - id: maintainability
+    role: specialist
     skill: skills/maintainability.md
+  - id: critic-and-verifier
+    role: critic
+    skill: skills/critic-and-verifier.md

@@ -33,6 +33,7 @@ export function computeConfigHash(config: GandalfConfig, skills: LoadedSkill[]):
       skills: skills.map((skill) => ({
         id: skill.id,
         path: skill.path,
+        role: skill.role,
         content: skill.content,
       })),
     }),
@@ -41,7 +42,7 @@ export function computeConfigHash(config: GandalfConfig, skills: LoadedSkill[]):
 
 export function computeSkillVersion(skills: LoadedSkill[]): string {
   const payload = skills
-    .map((skill) => `${skill.id}\n${skill.path}\n${skill.content}`)
+    .map((skill) => `${skill.id}\n${skill.role}\n${skill.path}\n${skill.content}`)
     .join("\n---\n");
   return sha256Hex(payload);
 }

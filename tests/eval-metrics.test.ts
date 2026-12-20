@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findingMatches, matchFindings } from "../src/eval/match.js";
+import { categoryMatches, findingMatches, matchFindings } from "../src/eval/match.js";
 import {
   computeF1,
   computePrecision,
@@ -15,7 +15,7 @@ const sqlFinding: Finding = {
   severity: "high",
   category: "security-and-secrets",
   file: "src/users/repository.ts",
-  line: 9,
+  line: 12,
   title: "Possible SQL injection",
   explanation: "The query interpolates email into SQL.",
   impact: "A crafted email could change the query.",
@@ -69,8 +69,8 @@ describe("eval metrics", () => {
           id: "sql-injection",
           category: "security-and-secrets",
           severities: ["high", "critical"],
-          lineMin: 9,
-          lineMax: 10,
+          lineMin: 12,
+          lineMax: 13,
           keywords: ["sql", "injection"],
         },
         sqlFinding,
@@ -83,8 +83,8 @@ describe("eval metrics", () => {
           id: "sql-injection",
           category: "security-and-secrets",
           severities: ["high"],
-          lineMin: 9,
-          lineMax: 10,
+          lineMin: 12,
+          lineMax: 13,
           keywords: ["sql"],
         },
       ],
@@ -98,11 +98,36 @@ describe("eval metrics", () => {
           id: "sql-injection",
           category: "security-and-secrets",
           severities: ["high"],
-          lineMin: 9,
-          lineMax: 10,
+          lineMin: 12,
+          lineMax: 13,
           keywords: ["sql"],
         },
         { ...sqlFinding, category: "security" },
+      ),
+    ).toBe(true);
+  });
+
+  it("matches categories case-insensitively after trimming", () => {
+    expect(categoryMatches("correctness-and-bugs", "Maintainability")).toBe(false);
+    expect(categoryMatches("maintainability", "Maintainability")).toBe(true);
+    expect(categoryMatches(" correctness-and-bugs ", "Correctness")).toBe(true);
+    expect(categoryMatches("SECURITY-AND-SECRETS", " security ")).toBe(true);
+
+    expect(
+      findingMatches(
+        {
+          id: "magic-threshold",
+          category: "correctness-and-bugs",
+          severities: ["medium"],
+          keywords: ["threshold"],
+        },
+        {
+          ...sqlFinding,
+          severity: "medium",
+          category: "Correctness",
+          title: "Magic threshold boundary bug",
+          explanation: "The diff replaces a named limit with a bare numeric threshold.",
+        },
       ),
     ).toBe(true);
   });

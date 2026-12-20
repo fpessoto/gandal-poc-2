@@ -11,6 +11,7 @@ export interface LlmRequest {
   user: string;
   model: string;
   signal: AbortSignal;
+  jsonSchema?: Record<string, unknown>;
 }
 
 export interface LlmResponse {

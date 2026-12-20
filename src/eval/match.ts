@@ -68,13 +68,16 @@ export function findingMatches(matcher: ExpectedFinding, finding: Finding): bool
   return matcher.keywords.some((keyword) => haystack.includes(keyword.toLowerCase()));
 }
 
-function categoryMatches(expected: string, actual: string): boolean {
+export function categoryMatches(expected: string, actual: string): boolean {
   const left = normalizeCategory(expected);
   const right = normalizeCategory(actual);
+  if (!left || !right) {
+    return false;
+  }
   return left === right || left.includes(right) || right.includes(left);
 }
 
-function normalizeCategory(value: string): string {
+export function normalizeCategory(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 

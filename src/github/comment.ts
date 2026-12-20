@@ -29,6 +29,7 @@ export interface CommentContext {
   fallbackFindings?: Finding[];
   includeFindingsInBody?: boolean;
   eventDowngraded?: boolean;
+  criticSummary?: string;
 }
 
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
@@ -70,6 +71,10 @@ export function renderReviewComment(context: CommentContext): string {
     `- Included in this summary: ${includeFindingsInBody ? context.review.findings.length : fallbackFindings.length}`,
     "",
   );
+
+  if (context.criticSummary) {
+    lines.push(context.criticSummary, "");
+  }
 
   if (context.stages && context.stages.length > 0) {
     lines.push("### Stages", "");

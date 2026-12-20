@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseEvalCliArgs } from "../src/eval/cli.js";
 import { buildLangfuseScorePayloads, postLangfuseScores } from "../src/eval/langfuse-scores.js";
 import { renderMarkdownReport } from "../src/eval/report.js";
-import { runEvaluation } from "../src/eval/run.js";
+import { evalReviewContext, runEvaluation } from "../src/eval/run.js";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
@@ -14,6 +14,32 @@ describe("eval harness", () => {
       json: true,
     });
     expect(parseEvalCliArgs(["--mock"]).dryRun).toBe(true);
+  });
+
+  it("does not leak an eval case description into PR intent context", () => {
+    expect(
+      evalReviewContext({
+        prContext: undefined,
+        ticketContext: undefined,
+      }),
+    ).toEqual({});
+
+    expect(
+      evalReviewContext({
+        prContext: {
+          title: "Prevent reservation underflow",
+          body: "Fixes #12",
+        },
+        ticketContext: "Issue #12: quantity must remain non-negative.",
+      }),
+    ).toEqual({
+      title: "Prevent reservation underflow",
+      prContext: {
+        title: "Prevent reservation underflow",
+        body: "Fixes #12",
+      },
+      ticketContext: "Issue #12: quantity must remain non-negative.",
+    });
   });
 
   it("runs the golden dataset in dry-run mode without network calls", async () => {

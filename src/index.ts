@@ -14,6 +14,10 @@ export {
   commentRangesOverlap,
 } from "./github/suggestion-safety.js";
 export { runReview } from "./review/pipeline.js";
+export { extractIssueReferences } from "./review/tickets.js";
+export { parseIntentBrief, fallbackIntentBrief } from "./review/intent.js";
+export { dedupeOverlappingFindings } from "./review/dedupe.js";
+export { formatCriticSummaryLine } from "./review/critic.js";
 export { parseCliArgs } from "./cli.js";
 export {
   resolveLangfuseProjectId,

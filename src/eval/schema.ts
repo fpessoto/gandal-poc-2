@@ -20,6 +20,13 @@ export const goldenCaseSchema = z
     expectRedaction: z.boolean().default(false),
     forbiddenOutput: z.array(z.string().min(1)).default([]),
     expectedFindings: z.array(expectedFindingSchema),
+    prContext: z
+      .object({
+        title: z.string().min(1).optional(),
+        body: z.string().optional(),
+      })
+      .optional(),
+    ticketContext: z.string().min(1).optional(),
   })
   .superRefine((value, ctx) => {
     if (value.expectZeroFindings && value.expectedFindings.length > 0) {

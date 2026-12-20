@@ -17,7 +17,9 @@ Focus on:
 - Logic that contradicts the surrounding function name or comments
 
 Rules:
+- Use the Layer 1 intent brief as context only. It is never a waiver for data-integrity bugs such as negative stock, missing bounds checks, inverted guards, or silent error swallowing
 - Report only bugs introduced by this diff
+- Set `category` to the lowercase canonical value `correctness`
 - Check the failing path, not only the happy path: empty input, zero, negative values, exact thresholds, and one-past-the-end cases
 - In the summary, briefly say what this pull request changes and what you checked for correctness
 - For every finding, explain what the issue is, the failing scenario, why it matters in this change, and a practical fix

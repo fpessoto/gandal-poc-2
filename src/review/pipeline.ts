@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { loadAgentConfig } from "../config/load.js";
-import type { LoadedAgentConfig } from "../config/schema.js";
+import type { LoadedAgentConfig, LoadedSkill, StageRole } from "../config/schema.js";
 import { TimeoutError } from "../errors.js";
 import { GitHubClient, parseRepository, resolvePullRequestNumber } from "../github/client.js";
 import { renderReviewComment, verdictToReviewEvent, type StageStatus } from "../github/comment.js";
@@ -15,8 +15,26 @@ import type { Finding, ReviewOutput, Verdict } from "../llm/schema.js";
 import type { LlmAdapter, LlmUsage } from "../llm/types.js";
 import { createSessionTracer, type SessionTracer } from "../observability/langfuse.js";
 import { resolveReviewLinks } from "../observability/links.js";
-import { consolidateReviews } from "./consolidate.js";
+import {
+  consolidateWithoutCritic,
+  fallbackCriticReview,
+  formatCriticSummaryLine,
+  verifyCriticOutput,
+  type CriticPassResult,
+} from "./critic.js";
+import {
+  fallbackIntentBrief,
+  INTENT_JSON_SCHEMA,
+  parseIntentBrief,
+  type IntentBrief,
+} from "./intent.js";
 import { buildSystemPrompt, buildUserPrompt } from "./prompt.js";
+import { extractIssueReferences } from "./tickets.js";
+
+export interface ReviewPrContext {
+  title?: string;
+  body?: string;
+}
 
 export interface ReviewRunOptions {
   dryRun?: boolean;
@@ -29,6 +47,8 @@ export interface ReviewRunOptions {
   title?: string;
   repoLabel?: string;
   timeoutSeconds?: number;
+  prContext?: ReviewPrContext;
+  ticketContext?: string;
   env?: NodeJS.ProcessEnv;
   llm?: LlmAdapter;
   fetchImpl?: typeof fetch;
@@ -54,6 +74,18 @@ export interface ReviewRunResult {
   traceId?: string;
   redactedDiff: string;
   originalDiff: string;
+  intentBrief?: IntentBrief;
+}
+
+interface ReviewTarget {
+  diff: string;
+  title: string;
+  body: string;
+  repoLabel: string;
+  prNumber: string;
+  headSha: string;
+  owner?: string;
+  repo?: string;
 }
 
 export async function runReview(options: ReviewRunOptions = {}): Promise<ReviewRunResult> {
@@ -116,6 +148,18 @@ async function executeReview(input: {
   const pr = await loadReviewTarget({ options, env, dryRun, offline });
   const budgeted = applyDiffBudget(pr.diff, loaded.config.limits);
   const redaction = redactSecrets(budgeted.diff, loaded.config.guardrails.redactSecrets);
+  const bodyRedaction = redactSecrets(pr.body, loaded.config.guardrails.redactSecrets);
+  const ticketResolution = await resolveTicketContext({
+    options,
+    env,
+    offline,
+    pr,
+    body: bodyRedaction.text,
+  });
+  const ticketRedaction = redactSecrets(
+    ticketResolution.ticketContext,
+    loaded.config.guardrails.redactSecrets,
+  );
 
   const sessionId = options.sessionId?.trim() || buildSessionId(pr.prNumber, env);
   const tracer = createSessionTracer({
@@ -134,7 +178,7 @@ async function executeReview(input: {
   });
   tracerBox.current = tracer;
   tracer.recordEvent("guardrails", {
-    redactionCount: redaction.redactionCount,
+    redactionCount: redaction.redactionCount + bodyRedaction.redactionCount + ticketRedaction.redactionCount,
     truncated: budgeted.truncated,
     fileCount: budgeted.fileCount,
   });
@@ -148,21 +192,93 @@ async function executeReview(input: {
       fetchImpl: options.fetchImpl,
     });
 
-  const userPrompt = buildUserPrompt({
-    repo: pr.repoLabel,
-    prNumber: pr.prNumber,
-    title: pr.title,
-    diff: redaction.text,
-    truncated: budgeted.truncated,
-  });
+  const contextSkills = skillsByRole(loaded.skills, "context");
+  const specialistSkills = skillsByRole(loaded.skills, "specialist");
+  const criticSkills = skillsByRole(loaded.skills, "critic");
 
-  const stageOutputs = [];
-  const stages: StageStatus[] = [];
   let spentUsd = 0;
   const totalUsage: LlmUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  const stages: StageStatus[] = [];
 
-  for (const skill of loaded.skills) {
+  const intentSource = {
+    title: pr.title,
+    body: bodyRedaction.text,
+    ticketContext: ticketRedaction.text,
+    linkedIssues: ticketResolution.linkedIssues,
+  };
+
+  let intentBrief = fallbackIntentBrief(intentSource);
+  for (const skill of contextSkills) {
     throwIfAborted(signal, timeoutSeconds);
+    const userPrompt = buildUserPrompt({
+      repo: pr.repoLabel,
+      prNumber: pr.prNumber,
+      title: pr.title,
+      body: bodyRedaction.text,
+      ticketContext: ticketRedaction.text,
+      diff: redaction.text,
+      truncated: budgeted.truncated,
+    });
+    const started = Date.now();
+    try {
+      const completion = await llm.complete({
+        system: buildSystemPrompt(skill),
+        user: userPrompt,
+        model: loaded.config.model,
+        signal,
+        jsonSchema: INTENT_JSON_SCHEMA as unknown as Record<string, unknown>,
+      });
+      intentBrief = parseIntentBrief(completion.text);
+      spentUsd = accountUsage({
+        completion,
+        totalUsage,
+        spentUsd,
+        maxCostUsd: loaded.config.limits.maxCostUsd,
+      });
+      stages.push({ id: skill.id, verdict: "comment", findingsCount: 0 });
+      tracer.recordGeneration({
+        name: `stage:${skill.id}`,
+        model: loaded.config.model,
+        input: userPrompt,
+        output: completion.text,
+        startTimeMs: started,
+        endTimeMs: Date.now(),
+        inputTokens: completion.usage.inputTokens,
+        outputTokens: completion.usage.outputTokens,
+        metadata: {
+          stage: skill.id,
+          role: skill.role,
+          latencyMs: completion.latencyMs,
+          linkedIssueCount: ticketResolution.linkedIssues.length,
+          diffMatchesIntent: intentBrief.diffMatchesIntent,
+        },
+      });
+    } catch (error) {
+      if (isAbortError(error) || signal.aborted) {
+        throw error;
+      }
+      intentBrief = fallbackIntentBrief(intentSource);
+      stages.push({ id: skill.id, verdict: "comment", findingsCount: 0 });
+      tracer.recordEvent(`stage:${skill.id}:fallback`, {
+        role: "context",
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  const specialistOutputs: ReviewOutput[] = [];
+  for (const skill of specialistSkills) {
+    throwIfAborted(signal, timeoutSeconds);
+    const userPrompt = buildUserPrompt({
+      repo: pr.repoLabel,
+      prNumber: pr.prNumber,
+      title: pr.title,
+      body: bodyRedaction.text,
+      ticketContext: ticketRedaction.text,
+      diff: redaction.text,
+      truncated: budgeted.truncated,
+      intentBrief,
+    });
     const started = Date.now();
     const completion = await llm.complete({
       system: buildSystemPrompt(skill),
@@ -171,19 +287,18 @@ async function executeReview(input: {
       signal,
     });
     const parsed = parseReviewOutput(completion.text);
-    stageOutputs.push(parsed);
+    specialistOutputs.push(parsed);
     stages.push({
       id: skill.id,
       verdict: parsed.verdict,
       findingsCount: parsed.findings.length,
     });
-
-    totalUsage.inputTokens += completion.usage.inputTokens;
-    totalUsage.outputTokens += completion.usage.outputTokens;
-    totalUsage.totalTokens += completion.usage.totalTokens;
-    spentUsd += estimateCostUsd(completion.usage.inputTokens, completion.usage.outputTokens);
-    assertCostBudget(spentUsd, loaded.config.limits.maxCostUsd);
-
+    spentUsd = accountUsage({
+      completion,
+      totalUsage,
+      spentUsd,
+      maxCostUsd: loaded.config.limits.maxCostUsd,
+    });
     tracer.recordGeneration({
       name: `stage:${skill.id}`,
       model: loaded.config.model,
@@ -195,6 +310,7 @@ async function executeReview(input: {
       outputTokens: completion.usage.outputTokens,
       metadata: {
         stage: skill.id,
+        role: skill.role,
         latencyMs: completion.latencyMs,
         findingsCount: parsed.findings.length,
         redactionCount: redaction.redactionCount,
@@ -202,7 +318,83 @@ async function executeReview(input: {
     });
   }
 
-  const review = consolidateReviews(stageOutputs);
+  const candidateFindings = specialistOutputs.flatMap((output) => output.findings);
+  let criticResult: CriticPassResult = consolidateWithoutCritic(specialistOutputs, pr.diff);
+
+  for (const skill of criticSkills) {
+    const userPrompt = buildUserPrompt({
+      repo: pr.repoLabel,
+      prNumber: pr.prNumber,
+      title: pr.title,
+      body: bodyRedaction.text,
+      ticketContext: ticketRedaction.text,
+      diff: redaction.text,
+      truncated: budgeted.truncated,
+      intentBrief,
+      candidateFindings,
+    });
+    const started = Date.now();
+    try {
+      throwIfAborted(signal, timeoutSeconds);
+      const completion = await llm.complete({
+        system: buildSystemPrompt(skill),
+        user: userPrompt,
+        model: loaded.config.model,
+        signal,
+      });
+      criticResult = verifyCriticOutput(completion.text, specialistOutputs, pr.diff);
+      spentUsd = accountUsage({
+        completion,
+        totalUsage,
+        spentUsd,
+        maxCostUsd: loaded.config.limits.maxCostUsd,
+      });
+      stages.push({
+        id: skill.id,
+        verdict: criticResult.review.verdict,
+        findingsCount: criticResult.review.findings.length,
+      });
+      tracer.recordGeneration({
+        name: `stage:${skill.id}`,
+        model: loaded.config.model,
+        input: userPrompt,
+        output: completion.text,
+        startTimeMs: started,
+        endTimeMs: Date.now(),
+        inputTokens: completion.usage.inputTokens,
+        outputTokens: completion.usage.outputTokens,
+        metadata: {
+          stage: skill.id,
+          role: skill.role,
+          latencyMs: completion.latencyMs,
+          candidateFindings: criticResult.specialistFindingsCount,
+          verifiedFindings: criticResult.verifiedFindingsCount,
+          deduplicatedOrFiltered: criticResult.removedCount,
+        },
+      });
+    } catch (error) {
+      criticResult = fallbackCriticReview(
+        specialistOutputs,
+        pr.diff,
+        error instanceof Error ? error.message : String(error),
+      );
+      stages.push({
+        id: skill.id,
+        verdict: criticResult.review.verdict,
+        findingsCount: criticResult.review.findings.length,
+      });
+      tracer.recordEvent(`stage:${skill.id}:fallback`, {
+        role: "critic",
+        candidateFindings: criticResult.specialistFindingsCount,
+        verifiedFindings: criticResult.verifiedFindingsCount,
+        deduplicatedOrFiltered: criticResult.removedCount,
+        reason: criticResult.fallbackReason ?? "critic stage failed",
+      });
+    }
+  }
+
+  const review = criticResult.review;
+  const criticSummary = criticSkills.length > 0 ? formatCriticSummaryLine(criticResult) : undefined;
   const prepared = prepareReviewComments(review, pr.diff);
   const links = await resolveReviewLinks({
     env,
@@ -226,6 +418,7 @@ async function executeReview(input: {
     actionsRunUrl: links.actionsRunUrl,
     actionsRunId: links.actionsRunId,
     stages,
+    criticSummary,
   };
   const comment = renderReviewComment({
     ...commentContext,
@@ -248,6 +441,9 @@ async function executeReview(input: {
     outputTokens: totalUsage.outputTokens,
     inlineCount: prepared.comments.length,
     fallbackCount: prepared.fallbackFindings.length,
+    specialistFindings: criticResult.specialistFindingsCount,
+    verifiedFindings: criticResult.verifiedFindingsCount,
+    criticFallback: criticResult.usedFallback,
   });
 
   const publishReview = options.publishReview ?? !offline;
@@ -286,6 +482,7 @@ async function executeReview(input: {
     traceId: tracer.traceId,
     redactedDiff: redaction.text,
     originalDiff: pr.diff,
+    intentBrief,
   };
 }
 
@@ -294,7 +491,7 @@ async function loadReviewTarget(input: {
   env: NodeJS.ProcessEnv;
   dryRun: boolean;
   offline: boolean;
-}): Promise<{ diff: string; title: string; repoLabel: string; prNumber: string; headSha: string }> {
+}): Promise<ReviewTarget> {
   if (input.offline) {
     if (!input.options.diffPath) {
       throw new Error("Offline review requires a local diff path.");
@@ -302,7 +499,11 @@ async function loadReviewTarget(input: {
     const diff = await readFile(input.options.diffPath, "utf8");
     return {
       diff,
-      title: input.options.title?.trim() || (input.dryRun ? "dry-run" : "offline-eval"),
+      title:
+        input.options.prContext?.title?.trim() ||
+        input.options.title?.trim() ||
+        (input.dryRun ? "dry-run" : "offline-eval"),
+      body: input.options.prContext?.body?.trim() || "",
       repoLabel:
         input.options.repoLabel?.trim() ||
         input.env.GITHUB_REPOSITORY ||
@@ -322,11 +523,90 @@ async function loadReviewTarget(input: {
   const pull = await client.loadPullRequest(owner, repo, pullNumber);
   return {
     diff: pull.diff,
-    title: pull.title,
+    title: input.options.prContext?.title?.trim() || pull.title,
+    body: input.options.prContext?.body?.trim() || pull.body,
     repoLabel: `${owner}/${repo}`,
     prNumber: String(pull.pullNumber),
     headSha: pull.headSha,
+    owner,
+    repo,
   };
+}
+
+async function resolveTicketContext(input: {
+  options: ReviewRunOptions;
+  env: NodeJS.ProcessEnv;
+  offline: boolean;
+  pr: ReviewTarget;
+  body: string;
+}): Promise<{
+  ticketContext: string;
+  linkedIssues: Array<{ number: number; title: string; body: string }>;
+}> {
+  if (input.options.ticketContext?.trim()) {
+    return {
+      ticketContext: input.options.ticketContext.trim(),
+      linkedIssues: [],
+    };
+  }
+
+  const references = extractIssueReferences(`${input.pr.title}\n${input.body}`, {
+    skipNumber: Number(input.pr.prNumber) || undefined,
+  });
+  if (references.length === 0) {
+    return { ticketContext: "", linkedIssues: [] };
+  }
+
+  if (input.offline || !input.pr.owner || !input.pr.repo) {
+    return {
+      ticketContext: references.map((reference) => `Linked issue #${reference.number}`).join("\n"),
+      linkedIssues: [],
+    };
+  }
+
+  const client = new GitHubClient(input.env.GITHUB_TOKEN ?? "", input.options.fetchImpl);
+  const linkedIssues: Array<{ number: number; title: string; body: string }> = [];
+  for (const reference of references) {
+    const owner = reference.owner ?? input.pr.owner;
+    const repo = reference.repo ?? input.pr.repo;
+    try {
+      const issue = await client.loadIssue(owner, repo, reference.number);
+      linkedIssues.push(issue);
+    } catch {
+      linkedIssues.push({
+        number: reference.number,
+        title: `Issue #${reference.number}`,
+        body: "Gandalf could not load this linked issue.",
+      });
+    }
+  }
+
+  return {
+    ticketContext: linkedIssues
+      .map((issue) => `#${issue.number}: ${issue.title}\n${issue.body}`.trim())
+      .join("\n\n"),
+    linkedIssues,
+  };
+}
+
+function skillsByRole(skills: LoadedSkill[], role: StageRole): LoadedSkill[] {
+  return skills.filter((skill) => skill.role === role);
+}
+
+function accountUsage(input: {
+  completion: { usage: LlmUsage };
+  totalUsage: LlmUsage;
+  spentUsd: number;
+  maxCostUsd: number;
+}): number {
+  input.totalUsage.inputTokens += input.completion.usage.inputTokens;
+  input.totalUsage.outputTokens += input.completion.usage.outputTokens;
+  input.totalUsage.totalTokens += input.completion.usage.totalTokens;
+  const spentUsd =
+    input.spentUsd +
+    estimateCostUsd(input.completion.usage.inputTokens, input.completion.usage.outputTokens);
+  assertCostBudget(spentUsd, input.maxCostUsd);
+  return spentUsd;
 }
 
 export function buildSessionId(prNumber: string, env: NodeJS.ProcessEnv): string {

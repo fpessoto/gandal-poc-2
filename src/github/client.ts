@@ -9,8 +9,15 @@ export interface PullRequestContext {
   repo: string;
   pullNumber: number;
   title: string;
+  body: string;
   headSha: string;
   diff: string;
+}
+
+export interface GitHubIssueContext {
+  number: number;
+  title: string;
+  body: string;
 }
 
 export type ReviewEvent = "APPROVE" | "COMMENT" | "REQUEST_CHANGES";
@@ -36,7 +43,14 @@ export interface SubmitReviewResult {
 interface GitHubPull {
   number: number;
   title: string;
+  body?: string | null;
   head: { sha: string };
+}
+
+interface GitHubIssue {
+  number: number;
+  title: string;
+  body?: string | null;
 }
 
 interface GitHubComment {
@@ -83,8 +97,20 @@ export class GitHubClient {
       repo,
       pullNumber,
       title: pull.title,
+      body: pull.body ?? "",
       headSha: pull.head.sha,
       diff,
+    };
+  }
+
+  async loadIssue(owner: string, repo: string, issueNumber: number): Promise<GitHubIssueContext> {
+    const issue = await this.requestJson<GitHubIssue>(
+      `/repos/${owner}/${repo}/issues/${issueNumber}`,
+    );
+    return {
+      number: issue.number,
+      title: issue.title,
+      body: issue.body ?? "",
     };
   }
 
