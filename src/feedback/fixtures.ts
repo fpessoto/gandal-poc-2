@@ -64,12 +64,27 @@ export function dryRunFeedbackFixture(): {
       repo: DRY_RUN_REPO,
       prNumber: DRY_RUN_PR,
     },
+    {
+      id: "issue-302",
+      kind: "issue-comment",
+      body: [
+        COMMENT_MARKER,
+        "## Gandalf 2.0 — Code Review",
+        "",
+        "| Trace | [View trace in Langfuse](https://langfuse.example/project/proj_123/traces/" +
+          DRY_RUN_TRACE_FROM_URL +
+          ") |",
+      ].join("\n"),
+      url: "https://github.com/fpessoto/gandal-poc-2/pull/3#issuecomment-302",
+      repo: DRY_RUN_REPO,
+      prNumber: DRY_RUN_PR,
+    },
   ];
 
   const reactions: CollectedReaction[] = [
     {
       id: "9001",
-      commentId: "review-101",
+      commentId: "issue-302",
       content: "+1",
       userLogin: "reviewer-a",
     },

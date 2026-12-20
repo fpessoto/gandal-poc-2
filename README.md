@@ -161,7 +161,7 @@ npm run eval
 
 ## Online PR feedback
 
-Reviewers can react with 👍 (`+1`) or 👎 (`-1`) on Gandalf pull request reviews and inline comments. `npm run feedback` maps those reactions to Langfuse numeric scores named `pr_comment_feedback` (`+1` → `1`, `-1` → `0`).
+Reviewers can react with 👍 (`+1`) or 👎 (`-1`) on Gandalf inline review comments and pull request conversation comments. `npm run feedback` maps those reactions to Langfuse numeric scores named `pr_comment_feedback` (`+1` → `1`, `-1` → `0`). Pull request review summaries are still read so inline comments can inherit the parent review trace.
 
 New Gandalf comments include a parseable marker:
 
