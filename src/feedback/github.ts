@@ -137,7 +137,12 @@ export class FeedbackGitHubClient {
 
     const reactions: CollectedReaction[] = [];
     for (const comment of comments) {
-      const listed = await this.listReactions(owner, repo, prNumber, comment);
+      // GitHub REST has no reactions endpoint for pull request review objects.
+      // Reviews are still collected above so inline comments can inherit parentTraceId.
+      if (comment.kind === "review") {
+        continue;
+      }
+      const listed = await this.listReactions(owner, repo, comment);
       reactions.push(...listed);
     }
 
@@ -147,10 +152,9 @@ export class FeedbackGitHubClient {
   private async listReactions(
     owner: string,
     repo: string,
-    prNumber: number,
     comment: CollectedComment,
   ): Promise<CollectedReaction[]> {
-    const pathname = reactionPath(owner, repo, prNumber, comment);
+    const pathname = reactionPath(owner, repo, comment);
     const items = await this.paginate<GitHubReaction>(`${pathname}?per_page=100`);
     return items.map((reaction) => ({
       id: String(reaction.id),
@@ -191,16 +195,7 @@ export class FeedbackGitHubClient {
   }
 }
 
-function reactionPath(
-  owner: string,
-  repo: string,
-  prNumber: number,
-  comment: CollectedComment,
-): string {
-  if (comment.kind === "review") {
-    const reviewId = comment.id.replace(/^review-/, "");
-    return `/repos/${owner}/${repo}/pulls/${prNumber}/reviews/${reviewId}/reactions`;
-  }
+function reactionPath(owner: string, repo: string, comment: CollectedComment): string {
   if (comment.kind === "issue-comment") {
     const commentId = comment.id.replace(/^issue-/, "");
     return `/repos/${owner}/${repo}/issues/comments/${commentId}/reactions`;

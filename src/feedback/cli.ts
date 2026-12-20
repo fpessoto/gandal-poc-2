@@ -77,9 +77,9 @@ Usage:
   npm run feedback -- [--dry-run] [--repo owner/name] [--pr <number>]
 
 Dry-run uses deterministic local fixture reactions and makes no network calls.
-Live mode reads GitHub +1/-1 reactions on Gandalf reviews and inline comments,
-then posts idempotent Langfuse scores named pr_comment_feedback through
-POST /api/public/scores.
+Live mode reads GitHub +1/-1 reactions on Gandalf inline review comments and
+pull request conversation comments, then posts idempotent Langfuse scores named
+pr_comment_feedback through POST /api/public/scores.
 `);
 }
 
