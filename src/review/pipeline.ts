@@ -3,7 +3,8 @@ import { loadAgentConfig } from "../config/load.js";
 import type { LoadedAgentConfig } from "../config/schema.js";
 import { TimeoutError } from "../errors.js";
 import { GitHubClient, parseRepository, resolvePullRequestNumber } from "../github/client.js";
-import { renderReviewComment } from "../github/comment.js";
+import { renderReviewComment, verdictToReviewEvent, type StageStatus } from "../github/comment.js";
+import { prepareReviewComments } from "../github/prepare-review.js";
 import { applyDiffBudget, assertCostBudget, estimateCostUsd } from "../guardrails/budget.js";
 import { redactSecrets } from "../guardrails/dlp.js";
 import { requestedMcpsFromConfig, validateMcpAllowlist } from "../guardrails/mcp.js";
@@ -134,6 +135,7 @@ async function executeReview(input: {
   });
 
   const stageOutputs = [];
+  const stages: StageStatus[] = [];
   let spentUsd = 0;
   const totalUsage: LlmUsage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
 
@@ -148,6 +150,11 @@ async function executeReview(input: {
     });
     const parsed = parseReviewOutput(completion.text);
     stageOutputs.push(parsed);
+    stages.push({
+      id: skill.id,
+      verdict: parsed.verdict,
+      findingsCount: parsed.findings.length,
+    });
 
     totalUsage.inputTokens += completion.usage.inputTokens;
     totalUsage.outputTokens += completion.usage.outputTokens;
@@ -174,6 +181,7 @@ async function executeReview(input: {
   }
 
   const review = consolidateReviews(stageOutputs);
+  const prepared = prepareReviewComments(review, pr.diff);
   const links = await resolveReviewLinks({
     env,
     sessionId,
@@ -181,7 +189,7 @@ async function executeReview(input: {
     fetchImpl: options.fetchImpl,
     allowNetwork: !dryRun,
   });
-  const comment = renderReviewComment({
+  const commentContext = {
     review,
     model: loaded.config.model,
     provider: dryRun ? "mock" : loaded.config.provider,
@@ -195,6 +203,19 @@ async function executeReview(input: {
     traceUrl: links.traceUrl,
     actionsRunUrl: links.actionsRunUrl,
     actionsRunId: links.actionsRunId,
+    stages,
+  };
+  const comment = renderReviewComment({
+    ...commentContext,
+    inlineCount: dryRun ? 0 : prepared.comments.length,
+    fallbackFindings: dryRun ? review.findings : prepared.fallbackFindings,
+    includeFindingsInBody: dryRun,
+  });
+  const fallbackComment = renderReviewComment({
+    ...commentContext,
+    inlineCount: 0,
+    fallbackFindings: review.findings,
+    includeFindingsInBody: false,
   });
 
   tracer.setOutput(comment);
@@ -203,12 +224,23 @@ async function executeReview(input: {
     verdict: review.verdict,
     inputTokens: totalUsage.inputTokens,
     outputTokens: totalUsage.outputTokens,
+    inlineCount: prepared.comments.length,
+    fallbackCount: prepared.fallbackFindings.length,
   });
 
   if (!dryRun) {
     const { owner, repo } = parseRepository(pr.repoLabel);
     const client = new GitHubClient(env.GITHUB_TOKEN ?? "", options.fetchImpl);
-    await client.upsertReviewComment(owner, repo, Number(pr.prNumber), comment);
+    await client.submitPullRequestReview({
+      owner,
+      repo,
+      pullNumber: Number(pr.prNumber),
+      commitId: pr.headSha,
+      event: verdictToReviewEvent(review.verdict),
+      body: comment,
+      comments: prepared.comments,
+      fallbackBody: fallbackComment,
+    });
   }
 
   return {
@@ -228,7 +260,7 @@ async function loadReviewTarget(input: {
   options: ReviewRunOptions;
   env: NodeJS.ProcessEnv;
   dryRun: boolean;
-}): Promise<{ diff: string; title: string; repoLabel: string; prNumber: string }> {
+}): Promise<{ diff: string; title: string; repoLabel: string; prNumber: string; headSha: string }> {
   if (input.dryRun) {
     if (!input.options.diffPath) {
       throw new Error("--dry-run requires --diff <path>.");
@@ -239,6 +271,7 @@ async function loadReviewTarget(input: {
       title: "dry-run",
       repoLabel: input.env.GITHUB_REPOSITORY ?? "local/dry-run",
       prNumber: input.env.PR_NUMBER ?? "0",
+      headSha: "dry-run",
     };
   }
 
@@ -255,6 +288,7 @@ async function loadReviewTarget(input: {
     title: pull.title,
     repoLabel: `${owner}/${repo}`,
     prNumber: String(pull.pullNumber),
+    headSha: pull.headSha,
   };
 }
 

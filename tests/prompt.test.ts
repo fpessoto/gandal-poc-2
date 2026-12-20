@@ -15,5 +15,7 @@ describe("review prompt builder", () => {
     expect(prompt).toContain("practical fix");
     expect(prompt).toContain("fenced code snippet");
     expect(prompt).toContain("Avoid dry one-liners");
+    expect(prompt).toContain("RIGHT side of the diff");
+    expect(prompt).toContain("replacement");
   });
 });

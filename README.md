@@ -57,7 +57,9 @@ Guardrails applied **outside the prompt**:
 - hard timeout (`AbortController`)
 - MCP/tool allowlist against the internal registry
 
-Each review creates **1 session = 1 trace** in Langfuse, tagged with `session_id`, `model`, `provider`, `config_hash`, `skill_version`, `repo`, and `pr_number`. The pull request comment links to the Langfuse session, the root trace, and the GitHub Actions run when those URLs can be resolved.
+Each review creates **1 session = 1 trace** in Langfuse, tagged with `session_id`, `model`, `provider`, `config_hash`, `skill_version`, `repo`, and `pr_number`. The pull request review links to the Langfuse session, the root trace, and the GitHub Actions run when those URLs can be resolved.
+
+Gandalf posts a GitHub pull request review instead of a single issue comment. Findings that map to the PR diff are published as inline comments on the Files changed tab, with a clickable `suggestion` block when a replacement is safe to apply. Findings that cannot be anchored stay in the top-level review body so nothing is dropped. The summary reports the overall verdict, severity counts, stage finding counts, and guardrail results without concatenating contradictory stage prose.
 
 ## Observability
 
@@ -86,8 +88,8 @@ The `examples/synthetic-app/` directory is fully synthetic.
 1. Merge this PoC into `main`
 2. Open a PR that changes `examples/synthetic-app/src/inventory.ts` (for example an inverted condition or a fake secret)
 3. The `pr-review.yml` workflow calls `gandalf-reusable.yml`
-4. The bot publishes (or updates) an idempotent comment on the PR
-5. Open the Langfuse session or trace link in the comment, or search for `session_id` (`pr-<n>-run-<runId>`)
+4. The bot publishes a pull request review with inline comments, and supersedes earlier Gandalf reviews on re-run
+5. Open the Langfuse session or trace link in the review, or search for `session_id` (`pr-<n>-run-<runId>`)
 
 Local dry-run of the 3 diffs:
 

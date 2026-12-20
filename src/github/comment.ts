@@ -1,6 +1,14 @@
-import type { Finding, ReviewOutput, Severity } from "../llm/schema.js";
+import type { Finding, ReviewOutput, Severity, Verdict } from "../llm/schema.js";
+import { countBySeverity } from "../review/consolidate.js";
+import { renderInlineComment } from "./inline-comment.js";
 
 export const COMMENT_MARKER = "<!-- gandalf-review:v1 -->";
+
+export interface StageStatus {
+  id: string;
+  verdict: Verdict;
+  findingsCount: number;
+}
 
 export interface CommentContext {
   review: ReviewOutput;
@@ -16,12 +24,21 @@ export interface CommentContext {
   traceUrl?: string;
   actionsRunUrl?: string;
   actionsRunId?: string;
+  stages?: StageStatus[];
+  inlineCount?: number;
+  fallbackFindings?: Finding[];
+  includeFindingsInBody?: boolean;
+  eventDowngraded?: boolean;
 }
 
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
 
 export function renderReviewComment(context: CommentContext): string {
-  const grouped = groupBySeverity(context.review.findings);
+  const counts = countBySeverity(context.review.findings);
+  const fallbackFindings = context.fallbackFindings ?? [];
+  const includeFindingsInBody = context.includeFindingsInBody ?? context.dryRun;
+  const bodyFindings = includeFindingsInBody ? context.review.findings : fallbackFindings;
+  const inlineCount = context.inlineCount ?? 0;
   const sessionCell = context.sessionUrl
     ? `[${context.sessionId}](${context.sessionUrl})`
     : `\`${context.sessionId}\``;
@@ -36,16 +53,39 @@ export function renderReviewComment(context: CommentContext): string {
     "",
     context.review.summary,
     "",
-    "### Guardrails",
+    "### Findings overview",
     "",
-    renderGuardrailSummary(context),
+    `- Critical: ${counts.critical}`,
+    `- High: ${counts.high}`,
+    `- Medium: ${counts.medium}`,
+    `- Low: ${counts.low}`,
+  ];
+
+  if (counts.info > 0) {
+    lines.push(`- Info: ${counts.info}`);
+  }
+
+  lines.push(
+    `- Posted inline: ${inlineCount}`,
+    `- Included in this summary: ${includeFindingsInBody ? context.review.findings.length : fallbackFindings.length}`,
     "",
-    `| Field | Value |`,
-    `| --- | --- |`,
+  );
+
+  if (context.stages && context.stages.length > 0) {
+    lines.push("### Stages", "");
+    for (const stage of context.stages) {
+      const noun = stage.findingsCount === 1 ? "finding" : "findings";
+      lines.push(`- ${stage.id}: ${stage.findingsCount} ${noun}`);
+    }
+    lines.push("");
+  }
+
+  lines.push("### Guardrails", "", renderGuardrailSummary(context), "", `| Field | Value |`, `| --- | --- |`);
+  lines.push(
     `| Model | \`${context.model}\` |`,
     `| Provider | \`${context.provider}\` |`,
     `| Session | ${sessionCell} |`,
-  ];
+  );
 
   if (context.traceUrl) {
     lines.push(`| Trace | [View trace in Langfuse](${context.traceUrl}) |`);
@@ -61,14 +101,19 @@ export function renderReviewComment(context: CommentContext): string {
     `| skill_version | \`${shortHash(context.skillVersion)}\` |`,
     `| Findings | ${context.review.findings.length} |`,
     "",
-    "### Findings",
-    "",
   );
 
   if (context.review.findings.length === 0) {
     lines.push("No findings reported. Gandalf did not flag issues in the reviewed diff.");
     lines.push("");
+  } else if (bodyFindings.length === 0) {
+    lines.push(
+      "Each finding is posted as an inline comment on the Files changed tab so it can be inspected and resolved individually.",
+    );
+    lines.push("");
   } else {
+    lines.push(includeFindingsInBody ? "### Findings" : "### Findings not posted inline", "");
+    const grouped = groupBySeverity(bodyFindings);
     for (const severity of SEVERITY_ORDER) {
       const items = grouped[severity];
       if (!items || items.length === 0) {
@@ -77,28 +122,23 @@ export function renderReviewComment(context: CommentContext): string {
       lines.push(`#### ${severityLabel(severity)} (${items.length})`);
       lines.push("");
       for (const finding of items) {
-        lines.push(renderFinding(finding));
+        lines.push(renderInlineComment(finding).trim());
         lines.push("");
       }
     }
+  }
+
+  if (context.eventDowngraded) {
+    lines.push(
+      "_GitHub required this review to be posted as a comment. The Gandalf verdict above is unchanged._",
+    );
+    lines.push("");
   }
 
   lines.push("---");
   lines.push(renderFooter(context));
 
   return lines.join("\n").trim() + "\n";
-}
-
-function renderFinding(finding: Finding): string {
-  return [
-    `**${finding.title}** · \`${finding.file}:${finding.line}\` · ${finding.category}`,
-    "",
-    `**What:** ${finding.explanation}`,
-    "",
-    `**Why it matters:** ${finding.impact}`,
-    "",
-    `**Suggested fix:** ${finding.suggestion}`,
-  ].join("\n");
 }
 
 function renderGuardrailSummary(context: CommentContext): string {
@@ -124,7 +164,7 @@ function renderGuardrailSummary(context: CommentContext): string {
 
 function renderFooter(context: CommentContext): string {
   if (context.dryRun) {
-    return "_Local dry-run: no pull request comment was published._";
+    return "_Local dry-run: no pull request review was published._";
   }
 
   const auditBits: string[] = [];
@@ -155,7 +195,7 @@ function groupBySeverity(findings: Finding[]): Partial<Record<Severity, Finding[
   return grouped;
 }
 
-function verdictLabel(verdict: ReviewOutput["verdict"]): string {
+export function verdictLabel(verdict: ReviewOutput["verdict"]): string {
   switch (verdict) {
     case "approve":
       return "Approve";
@@ -173,7 +213,7 @@ function verdictDescription(verdict: ReviewOutput["verdict"]): string {
     case "comment":
       return "Gandalf found notes worth reading, but nothing that should block the merge on its own.";
     case "request_changes":
-      return "Please address the findings below before merging. Each note explains the risk and a practical fix.";
+      return "Please address the findings before merging. Each note explains the risk and a practical fix.";
   }
 }
 
@@ -198,4 +238,17 @@ function shortHash(value: string): string {
 
 export function isGandalfComment(body: string): boolean {
   return body.includes(COMMENT_MARKER);
+}
+
+export function verdictToReviewEvent(
+  verdict: Verdict,
+): "APPROVE" | "COMMENT" | "REQUEST_CHANGES" {
+  switch (verdict) {
+    case "approve":
+      return "APPROVE";
+    case "comment":
+      return "COMMENT";
+    case "request_changes":
+      return "REQUEST_CHANGES";
+  }
 }
