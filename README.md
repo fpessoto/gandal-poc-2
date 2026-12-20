@@ -59,7 +59,7 @@ Guardrails applied **outside the prompt**:
 
 Each review creates **1 session = 1 trace** in Langfuse, tagged with `session_id`, `model`, `provider`, `config_hash`, `skill_version`, `repo`, and `pr_number`. The pull request review links to the Langfuse session, the root trace, and the GitHub Actions run when those URLs can be resolved.
 
-Gandalf posts a GitHub pull request review instead of a single issue comment. Findings that map to the PR diff are published as inline comments on the Files changed tab, with a clickable `suggestion` block when a replacement is safe to apply. Findings that cannot be anchored stay in the top-level review body so nothing is dropped. The summary reports the overall verdict, severity counts, stage finding counts, and guardrail results without concatenating contradictory stage prose.
+Gandalf posts a GitHub pull request review instead of a single issue comment. Findings that map to the PR diff are published as inline comments on the Files changed tab, with a clickable `suggestion` block only when the targeted line range is an exact, self-contained replacement. If the range includes unrelated adjacent lines, overlaps another inline comment, or otherwise cannot be applied verbatim, Gandalf degrades the suggestion to a normal fenced snippet. Findings that cannot be anchored stay in the top-level review body so nothing is dropped. The summary reports the overall verdict, severity counts, stage finding counts, and guardrail results without concatenating contradictory stage prose.
 
 ## Observability
 
