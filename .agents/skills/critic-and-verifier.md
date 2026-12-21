@@ -22,3 +22,5 @@ Rules:
 - The Layer 1 intent brief is context, never a waiver for security vulnerabilities, hardcoded secrets, data-integrity bugs such as negative stock or missing bounds checks, or silent error swallowing
 - If the redacted diff contains a `[REDACTED:...]` placeholder, keep or restore a critical or high finding for the hardcoded secret. DLP redaction only protects the LLM prompt; it does not fix the source file
 - Set `category` to a lowercase canonical value: `security`, `correctness`, or `maintainability`
+- Maximize precision by ruthlessly dropping low-confidence or speculative findings that lack direct evidence in the diff
+- Maximize recall by preserving any distinct, well-evidenced defect or security risk flagged by any specialist stage

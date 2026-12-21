@@ -22,3 +22,4 @@ Rules:
 - Use the new-file line number from the RIGHT side of the diff
 - Set line and endLine to the exact self-contained range of the issue. Do not include a previous block's closing brace, a blank separator, or a neighboring declaration
 - When a one-click replacement is safe, put the exact replacement source in `replacement`. A GitHub suggestion replaces line through endLine verbatim, so emit `replacement` only for an exact, self-contained rewrite of that range; otherwise leave the fix as an illustrative snippet
+- Restrict replacement blocks strictly to the minimal self-contained target lines so that the replacement does not orphan trailing braces or duplicate opening syntax
